@@ -85,7 +85,7 @@ export function Terrain({ onGround }: { onGround: (p: THREE.Vector3) => void }) 
       p.setY(i, h);
       const n = noise2(x * 3.1, z * 3.1) * 0.5 + noise2(x * 9, z * 9) * 0.25;
       c.copy(dry).multiplyScalar(0.95 + n * 0.06);
-      c.lerp(wet, THREE.MathUtils.smoothstep(-h, -0.2, -0.02));
+      c.lerp(wet, THREE.MathUtils.smoothstep(-h, -0.16, -0.01));
       if (h < -0.05) c.lerp(under, THREE.MathUtils.smoothstep(-h, 0.05, 0.6));
       const gm = grassMask(x, z, h);
       if (gm > 0) c.lerp(tmp.copy(grass).multiplyScalar(0.85 + n * 0.3), gm * 0.95);

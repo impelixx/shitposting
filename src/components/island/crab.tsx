@@ -5,7 +5,7 @@ import { Html } from "@react-three/drei";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
-import { islandHeight, PALMS } from "./world";
+import { islandHeight, OBSTACLES } from "./world";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
@@ -14,7 +14,7 @@ const tilt = new V3(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaterni
 function walkable(x: number, z: number) {
   const h = islandHeight(x, z), e = 0.25;
   const slope = Math.hypot(islandHeight(x + e, z) - islandHeight(x - e, z), islandHeight(x, z + e) - islandHeight(x, z - e)) / (2 * e);
-  return h > 0.32 && slope < 0.45;
+  return h > 0.16 && slope < 0.45 && OBSTACLES.every((o) => Math.hypot(o.x - x, o.z - z) > o.r * 0.8);
 }
 const C = { shell: "#ff6a43", claw: "#ff5a36", leg: "#ff7a4e", dark: "#5e1d10" };
 
@@ -76,7 +76,7 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
   const pick = () => {
     for (let k = 0; k < 40; k++) {
       const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 2.0, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (walkable(x, z) && PALMS.every((p) => Math.hypot(p.x - x, p.z - z) > 0.75)) return new V3(x, 0, z);
+      if (walkable(x, z)) return new V3(x, 0, z);
     }
     return new V3(0.3, 0, 1.6);
   };

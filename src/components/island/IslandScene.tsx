@@ -9,6 +9,7 @@ import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { Crab } from "./crab";
+import { BeachDetails } from "./details";
 import { Clouds, Lights, Ocean, Sky, Terrain } from "./env";
 import { Bottles, Grass, Gulls, Palm } from "./props";
 import { PALMS, rise } from "./world";
@@ -92,6 +93,7 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       {PALMS.map((p, i) => <Palm key={i} {...p} />)}
       <Gulls />
       <Bottles />
+      <BeachDetails />
       <Crab targetRef={target} />
       <Rig tRef={tRef} startRef={startRef} />
       <EffectComposer multisampling={low ? 0 : 4}>

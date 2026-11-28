@@ -28,7 +28,9 @@ export function islandHeight(x: number, z: number) {
   const wob = 1 + 0.1 * Math.sin(a * 2 + 0.5) + 0.06 * Math.sin(a * 5 + 1.3) + 0.06 * fbm(Math.cos(a) * 1.7 + 7, Math.sin(a) * 1.7 + 3, 3);
   const rr = r / (4.6 * wob);
   const shelf = 1 - ss(0.5, 1.2, rr);
-  let h = -1.5 + shelf * 2.0;
+  // plateau → long gentle beach → underwater slope
+  const beach = 1 - ss(0.45, 0.98, rr), under = 1 - ss(0.9, 1.35, rr);
+  let h = -1.5 + under * 1.55 + beach * 0.45;
   h += 0.95 * Math.exp(-((x - HILL.x) ** 2 + (z - HILL.z) ** 2) / 2.8) * shelf;
   h += 0.16 * fbm(x * 0.5 + 10, z * 0.5, 4) * shelf;
   h += 0.035 * fbm(x * 2.6, z * 2.6, 2) * shelf;
@@ -36,6 +38,14 @@ export function islandHeight(x: number, z: number) {
 }
 export function grassMask(x: number, z: number, h = islandHeight(x, z)) {
   return ss(0.62, 0.85, h) * ss(-0.25, 0.15, fbm(x * 0.9 + 3, z * 0.9 - 4, 3));
+}
+
+/** Walk outwards from the centre along an angle until the ground drops to `targetH`. */
+export function spotAt(angle: number, targetH: number) {
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  let r = 0;
+  while (r < 7 && islandHeight(dx * r, dz * r) > targetH) r += 0.02;
+  return { x: dx * r, z: dz * r };
 }
 
 export const PALMS = [
@@ -61,3 +71,20 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
 float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a * vnoise(p); p *= 2.03; a *= .5; } return s; }
 `;
+
+/* ── beach props (positions shared with the crab so it walks around them) ── */
+export const PROPS = {
+  sign: spotAt(1.95, 0.3),
+  driftwood: spotAt(0.55, 0.1),
+  starfish: [spotAt(1.25, 0.05), spotAt(2.55, 0.04), spotAt(0.15, 0.05)],
+  shells: [0.4, 0.95, 1.6, 2.2, 2.9, 3.6, 4.9, 5.6].map((a, i) => ({ ...spotAt(a, 0.08 + (i % 3) * 0.06), kind: i % 2 ? "conch" as const : "scallop" as const, rot: a * 3 })),
+  rocks: [
+    { ...spotAt(3.05, -0.05), s: 0.42 }, { ...spotAt(3.2, 0.02), s: 0.26 }, { ...spotAt(2.95, 0.05), s: 0.18 },
+    { ...spotAt(5.95, -0.08), s: 0.5 }, { ...spotAt(6.1, 0.0), s: 0.3 }, { ...spotAt(4.3, -0.1), s: 0.36 },
+  ],
+};
+export const OBSTACLES = [
+  ...PALMS.map((p) => ({ x: p.x, z: p.z, r: 0.7 })),
+  { ...PROPS.sign, r: 0.5 }, { ...PROPS.driftwood, r: 0.8 },
+  ...PROPS.rocks.map((r) => ({ x: r.x, z: r.z, r: r.s + 0.35 })),
+];
