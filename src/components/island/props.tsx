@@ -28,27 +28,31 @@ function makeTrunk(h: number, lean: number) {
   return { geo: g, top: curve.getPointAt(1) };
 }
 
+/** One palm frond as a folded, notched ribbon (reads as a stylized leaf, not a comb). */
 function makeFrond(L: number) {
-  const pos: number[] = [], col: number[] = [];
-  const rib = (s: number) => new V3(s * L, L * (0.26 * s - 0.55 * s * s), 0);
-  const base = srgb(0.2, 0.45, 0.16), tip = srgb(0.6, 0.78, 0.3), c = new THREE.Color();
-  const push = (v: THREE.Vector3, k: number) => { pos.push(v.x, v.y, v.z); c.copy(base).lerp(tip, k); col.push(c.r, c.g, c.b); };
-  const steps = 42;
-  for (let k = 1; k <= steps; k++) {
-    const s = k / steps, B = rib(s), dir = rib(Math.min(1, s + 0.01)).sub(B).normalize();
-    // rib strip
-    const B0 = rib((k - 1) / steps), w = new V3(0, 0, 0.012 * (1 - s) + 0.004);
-    push(B0.clone().sub(w), 0.05); push(B0.clone().add(w), 0.05); push(B, 0.05);
-    for (const side of [-1, 1]) {
-      const len = (0.5 * Math.sin(Math.PI * Math.min(1, s * 1.08)) + 0.06) * L * 0.3;
-      const T = B.clone().add(new V3(0, 0, side * len * 0.9)).add(new V3(0, -len * 0.5, 0)).addScaledVector(dir, len * 0.3);
-      const ww = dir.clone().multiplyScalar(0.035 * L * 0.4);
-      push(B.clone().sub(ww), 0); push(B.clone().add(ww), 0); push(T, 1);
+  const steps = 48, pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const rib = (t: number) => new V3(t * L, L * (0.24 * t - 0.52 * t * t), 0);
+  const ribC = srgb(0.32, 0.5, 0.16), edgeC = srgb(0.44, 0.7, 0.24), tipC = srgb(0.72, 0.8, 0.34), c = new THREE.Color();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, R = rib(t);
+    const width = L * 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.04)) ** 0.8 * (1 - 0.25 * t);
+    const lobe = t < 0.12 ? 1 : 0.62 + 0.38 * Math.abs(Math.cos(t * Math.PI * 11)); // notches between leaflets
+    for (const side of [-1, 0, 1]) {
+      const w = side === 0 ? 0 : width * lobe;
+      const v = new V3(R.x + Math.abs(side) * w * 0.18, R.y - Math.abs(side) * w * 0.42, side * w); // V-fold + swept back
+      pos.push(v.x, v.y, v.z);
+      c.copy(side === 0 ? ribC : edgeC).lerp(tipC, t * t * 0.8);
+      col.push(c.r, c.g, c.b);
     }
+  }
+  for (let i = 0; i < steps; i++) {
+    const a = i * 3, b = (i + 1) * 3;
+    idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
@@ -57,7 +61,7 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
   const g = useRef<THREE.Group>(null);
   const fronds = useRef<THREE.Group[]>([]);
   const { geo, top } = useMemo(() => makeTrunk(h, lean), [h, lean]);
-  const frond = useMemo(() => makeFrond(2.5), []);
+  const frond = useMemo(() => makeFrond(2.6), []);
   const defs = useMemo(() => Array.from({ length: 13 }, (_, i) => ({ ry: (i / 13) * Math.PI * 2 + Math.random() * 0.25, tilt: i % 3 === 0 ? 0.55 : i % 2 ? 0.15 : -0.12, s: 0.75 + Math.random() * 0.4 })), []);
   const y = islandHeight(x, z);
   useFrame(({ clock }) => {
@@ -73,7 +77,7 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
           {defs.map((d, i) => (
             <group key={i} rotation-y={d.ry}>
               <group ref={(m) => { if (m) fronds.current[i] = m; }} scale={d.s}>
-                <mesh geometry={frond} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.75} /></mesh>
+                <mesh geometry={frond} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.6} /></mesh>
               </group>
             </group>
           ))}
