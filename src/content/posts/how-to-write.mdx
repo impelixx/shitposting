@@ -1,0 +1,56 @@
+---
+title: Как писать статьи в этот блог
+description: Шпаргалка для себя из будущего — frontmatter, обложки, плашки, код и картинки.
+date: 2026-11-24
+tags: [meta, гайд]
+cover: paper
+---
+import Callout from "../../components/Callout.astro";
+
+Эта статья — шпаргалка. Если я забыл, как тут всё устроено, — мне сюда.
+
+## Новая статья
+
+Создай файл в `src/content/posts/`. Имя файла станет адресом: `my-post.mdx` → `/posts/my-post`.
+
+```mdx
+---
+title: Заголовок
+description: Одно-два предложения для карточки и превью в соцсетях.
+date: 2026-12-01
+tags: [dev, жизнь]
+cover: sea        # sea · sand · sunset · paper · night · git · palm
+image: /images/my-cover.jpg   # необязательно: своя картинка вместо нарисованной обложки
+draft: false      # true — статья не попадёт на сайт
+---
+
+Текст статьи…
+```
+
+## Плашки
+
+<Callout type="note">Заметка на полях — `type="note"`.</Callout>
+
+<Callout type="tip">Совет — `type="tip"`.</Callout>
+
+<Callout type="warn">Осторожно — `type="warn"`.</Callout>
+
+## Код
+
+Подсветка работает из коробки:
+
+```ts
+export function readingTime(text: string) {
+  return Math.max(1, Math.round(text.split(/\s+/).length / 200));
+}
+```
+
+## Картинки
+
+Положи файл в `public/images/` и вставь как обычно: `![подпись](/images/file.jpg)`.
+
+> Цитаты тоже выглядят прилично.
+
+## Публикация
+
+`git push` — и всё. Поиск, RSS, карта сайта и `llms.txt` пересоберутся сами.

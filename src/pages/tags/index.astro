@@ -1,0 +1,12 @@
+---
+import Base from "../../layouts/Base.astro";
+import { allTags, getPosts } from "../../lib/posts";
+const tags = allTags(await getPosts());
+---
+<Base title="Теги" current="tags">
+  <main class="wrap">
+    <div class="kicker">навигация</div>
+    <h1 class="page-title">Теги</h1>
+    <div class="tag-cloud">{tags.map(([t, n]) => <a href={`/tags/${encodeURIComponent(t)}`}>#{t}<b>{n}</b></a>)}</div>
+  </main>
+</Base>

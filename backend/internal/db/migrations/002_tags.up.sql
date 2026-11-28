@@ -1,4 +1,0 @@
-CREATE TABLE IF NOT EXISTS tags (
-    slug  TEXT PRIMARY KEY,
-    label TEXT NOT NULL
-);

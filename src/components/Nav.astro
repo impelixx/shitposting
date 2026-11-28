@@ -1,0 +1,19 @@
+---
+interface Props { current?: "blog" | "tags" | "search" | "about" }
+const { current } = Astro.props;
+const links = [
+  { key: "blog", href: "/", label: "Статьи", icon: "✎" },
+  { key: "tags", href: "/tags", label: "Теги", icon: "#" },
+  { key: "search", href: "/search", label: "Поиск", icon: "⌕" },
+  { key: "about", href: "/about", label: "О блоге", icon: "🏝️" },
+];
+---
+<header class="nav">
+  <div class="nav-pill">
+    <a href="/" class="nav-logo"><span>🏝️</span>impelix</a>
+    {links.map((l) => <a class="tab" href={l.href} aria-current={l.key === current ? "page" : undefined}>{l.label}</a>)}
+  </div>
+</header>
+<nav class="nav-bottom" aria-label="Навигация">
+  {links.map((l) => <a href={l.href} aria-current={l.key === current ? "page" : undefined}><span>{l.icon}</span>{l.label}</a>)}
+</nav>

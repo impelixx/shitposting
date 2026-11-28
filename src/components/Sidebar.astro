@@ -1,0 +1,45 @@
+---
+import Tags from "./Tags.astro";
+import { allTags, readingTime, type Post } from "../lib/posts";
+interface Props { posts: Post[] }
+const { posts } = Astro.props;
+const tags = allTags(posts);
+const minutes = posts.reduce((a, p) => a + readingTime(p.body), 0);
+// 16-week publishing heatmap, weeks are columns
+const weeks = 16, today = new Date(); today.setHours(0, 0, 0, 0);
+const start = new Date(today); start.setDate(start.getDate() - weeks * 7 + 1);
+const counts = new Map<string, number>();
+posts.forEach((p) => { const k = p.data.date.toISOString().slice(0, 10); counts.set(k, (counts.get(k) ?? 0) + 1); });
+const cols = Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => {
+  const day = new Date(start); day.setDate(start.getDate() + w * 7 + d);
+  const n = counts.get(day.toISOString().slice(0, 10)) ?? 0;
+  return { n, title: day.toLocaleDateString("ru-RU") + (n ? ` · ${n}` : "") };
+}));
+const slugs = posts.map((p) => p.id);
+---
+<aside class="side">
+  <div class="stats">
+    <div><b>{posts.length}</b><span>статей</span></div>
+    <div><b>{tags.length}</b><span>тегов</span></div>
+    <div><b>{minutes}</b><span>минут</span></div>
+  </div>
+  <div class="side-heat">
+    <div class="side-label">календарь публикаций</div>
+    <div class="heat">{cols.map((c) => <div>{c.map((x) => <i class={x.n ? `l${Math.min(3, x.n)}` : undefined} title={x.title} />)}</div>)}</div>
+    <div class="heat-legend"><span>16 недель</span><span>меньше → больше</span></div>
+  </div>
+  <div>
+    <div class="side-label">теги</div>
+    <Tags tags={tags.map(([t]) => t)} />
+  </div>
+  <div class="side-random">
+    <div class="side-label">случайная</div>
+    <button class="random" data-slugs={JSON.stringify(slugs)}>🎲 открыть случайную статью</button>
+  </div>
+</aside>
+<script>
+  document.querySelectorAll<HTMLButtonElement>(".random").forEach((b) => b.addEventListener("click", () => {
+    const s: string[] = JSON.parse(b.dataset.slugs || "[]");
+    if (s.length) location.href = `/posts/${s[Math.floor(Math.random() * s.length)]}`;
+  }));
+</script>

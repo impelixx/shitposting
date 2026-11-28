@@ -1,0 +1,24 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="Поиск" current="search">
+  <main class="wrap" style="max-width: 860px">
+    <div class="kicker">поиск</div>
+    <h1 class="page-title">Что ищем?</h1>
+    <div id="search" class="search-box"></div>
+    <noscript><p class="page-lead">Поиску нужен JavaScript.</p></noscript>
+  </main>
+  <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
+  <script is:inline src="/pagefind/pagefind-ui.js"></script>
+  <script is:inline>
+    window.addEventListener("DOMContentLoaded", () => {
+      if (!window.PagefindUI) { document.getElementById("search").innerHTML = '<p class="page-lead">Индекс поиска появляется после <code>npm run build</code>.</p>'; return; }
+      new PagefindUI({ element: "#search", showSubResults: true, showImages: false, translations: { placeholder: "Например, краб или волны", zero_results: "Ничего не нашлось по «[SEARCH_TERM]»" } });
+    });
+  </script>
+  <style is:global>
+    .pagefind-ui { --pagefind-ui-primary: var(--rust); --pagefind-ui-text: var(--fg); --pagefind-ui-background: var(--bg-elev); --pagefind-ui-border: var(--border-strong);
+      --pagefind-ui-tag: var(--accent-bg); --pagefind-ui-border-radius: 12px; --pagefind-ui-font: var(--font-sans); }
+    .pagefind-ui__result-title { font-family: var(--font-serif) !important; }
+  </style>
+</Base>

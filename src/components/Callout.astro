@@ -1,0 +1,7 @@
+---
+/** Callout box for MDX posts: <Callout type="tip">…</Callout> */
+interface Props { type?: "note" | "tip" | "warn" }
+const { type = "note" } = Astro.props;
+const icon = { note: "🐚", tip: "🦀", warn: "🌊" }[type];
+---
+<aside class={`callout callout--${type}`}><span class="callout-icon" aria-hidden="true">{icon}</span><div><slot /></div></aside>

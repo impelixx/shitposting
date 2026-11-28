@@ -1,0 +1,63 @@
+// shared world math: noise, island heightfield, scroll timeline, sky palette.
+import * as THREE from "three";
+
+/* ── noise ───────────────────────────────────────── */
+function hash(x: number, y: number) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+export function noise2(x: number, y: number) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+export function fbm(x: number, y: number, oct = 4) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) { s += a * noise2(x * f, y * f); f *= 2.03; a *= 0.5; }
+  return s;
+}
+export const ss = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export const lerp = THREE.MathUtils.lerp;
+
+/* ── island ──────────────────────────────────────── */
+export const HILL = { x: -1.4, z: -1.5 };
+export function islandHeight(x: number, z: number) {
+  const r = Math.hypot(x, z), a = Math.atan2(z, x);
+  const wob = 1 + 0.1 * Math.sin(a * 2 + 0.5) + 0.06 * Math.sin(a * 5 + 1.3) + 0.06 * fbm(Math.cos(a) * 1.7 + 7, Math.sin(a) * 1.7 + 3, 3);
+  const rr = r / (4.6 * wob);
+  const shelf = 1 - ss(0.5, 1.2, rr);
+  let h = -1.5 + shelf * 2.0;
+  h += 0.95 * Math.exp(-((x - HILL.x) ** 2 + (z - HILL.z) ** 2) / 2.8) * shelf;
+  h += 0.16 * fbm(x * 0.5 + 10, z * 0.5, 4) * shelf;
+  h += 0.035 * fbm(x * 2.6, z * 2.6, 2) * shelf;
+  return h;
+}
+export function grassMask(x: number, z: number, h = islandHeight(x, z)) {
+  return ss(0.62, 0.85, h) * ss(-0.25, 0.15, fbm(x * 0.9 + 3, z * 0.9 - 4, 3));
+}
+
+export const PALMS = [
+  { x: -1.7, z: -1.0, h: 4.3, lean: 1.0, rot: 0.2, seed: 0 },
+  { x: -0.3, z: -2.3, h: 3.5, lean: 0.9, rot: 2.4, seed: 1.7 },
+  { x: 2.0, z: -0.9, h: 2.9, lean: 0.8, rot: -0.4, seed: 3.1 },
+];
+/* ── daylight (single mood, no night) ─────────────── */
+export const DAY = {
+  horizon: new THREE.Color("#dcefff"), mid: new THREE.Color("#9fd0f2"), zenith: new THREE.Color("#4f98dc"),
+  sun: new THREE.Color("#fff2d6"), haze: new THREE.Color("#e6f3fb"),
+};
+export const SUN_DIR = new THREE.Vector3(0.6, 0.72, 0.42).normalize();
+
+/* ── scroll timeline: 0 = cover, 1 = melted into the page ─ */
+export const rise = (t: number) => ss(0, 1, t);
+export const melt = (t: number) => ss(0.22, 0.6, t);
+
+/* glsl value noise, shared by shaders */
+export const GLSL_NOISE = /* glsl */ `
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
+float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a * vnoise(p); p *= 2.03; a *= .5; } return s; }
+`;

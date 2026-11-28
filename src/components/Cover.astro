@@ -1,0 +1,11 @@
+---
+import type { Post } from "../lib/posts";
+interface Props { post: Post; height: number }
+const { post, height } = Astro.props;
+const { cover, image, tags } = post.data;
+const glyph = { sea: "🌊", sand: "🦀", sunset: "🏝️", paper: "✎", night: "🌙", git: "🌿", palm: "🌴" }[cover];
+---
+<div class={`cover cover--${cover}`} style={`height:${height}px`}>
+  {image ? <img src={image} alt="" loading="lazy" /> : <span class="cover-glyph" style={`font-size:${Math.round(height * 0.36)}px`}>{glyph}</span>}
+  {tags[0] && <span class="cover-label">{tags[0]}</span>}
+</div>

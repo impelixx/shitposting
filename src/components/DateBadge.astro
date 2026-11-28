@@ -1,0 +1,6 @@
+---
+import { fmtDay, fmtMonth } from "../lib/posts";
+interface Props { date: Date; lg?: boolean }
+const { date, lg } = Astro.props;
+---
+<time class={`date ${lg ? "date--lg" : ""}`} datetime={date.toISOString()}>{fmtDay(date)}<span>{fmtMonth(date)}</span></time>

@@ -1,0 +1,27 @@
+---
+import Base from "../layouts/Base.astro";
+import IslandCover from "../components/island/IslandCover";
+import PostCard from "../components/PostCard.astro";
+import Sidebar from "../components/Sidebar.astro";
+import { getPosts } from "../lib/posts";
+const posts = await getPosts();
+const [featured, ...rest] = posts;
+---
+<Base current="blog" shot>
+  <IslandCover client:load />
+  <div class="fd-sheet">
+    <section id="feed" class="fd">
+      <div class="fd-head">
+        <div class="kicker">записки с острова</div>
+        <h2 class="page-title">Статьи</h2>
+      </div>
+      <div class="fd-layout">
+        <div>
+          {featured && <PostCard post={featured} featured />}
+          <div class="fd-grid">{rest.map((p) => <PostCard post={p} />)}</div>
+        </div>
+        <Sidebar posts={posts} />
+      </div>
+    </section>
+  </div>
+</Base>
