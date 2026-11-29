@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { heightTexture } from "./env";
 import { grassMask, islandHeight, noise2, PALMS, wind } from "./world";
 
 const V3 = THREE.Vector3;
@@ -99,16 +100,18 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
   const windAngle = Math.atan2(-wind.dir.y, wind.dir.x);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, w = wind.s;
-    if (g.current) { // the whole tree leans and rocks downwind
-      g.current.rotation.z = Math.sin(t * 0.5 + seed) * 0.01 - w * 0.035 * Math.cos(windAngle - rot);
-      g.current.rotation.x = w * 0.035 * Math.sin(windAngle - rot);
+    if (g.current) { // the trunk barely moves: a slow lean with the gust
+      g.current.rotation.z = Math.sin(t * 0.4 + seed) * 0.006 - w * 0.02 * Math.cos(windAngle - rot);
+      g.current.rotation.x = w * 0.02 * Math.sin(windAngle - rot);
     }
     fronds.current.forEach((f, i) => {
       if (!f) return;
       const face = Math.cos(rot + defs[i].ry - windAngle); // +1 = frond points downwind
-      const flutter = Math.sin(t * (1.4 + w * 4) + i * 0.8 + seed) * (0.03 + w * 0.07) + Math.sin(t * (3 + w * 6) + i) * (0.008 + w * 0.025);
-      f.rotation.z = defs[i].tilt + flutter + w * 0.22 * face - w * 0.08; // upwind fronds get lifted & folded back, downwind ones droop
-      f.rotation.x = Math.sin(t * (2 + w * 5) + i * 1.7) * w * 0.06; // twist in gusts
+      const ph = i * 1.37 + seed;
+      // slow sway + small quick shiver, both grow a little with the wind; gusts push fronds downwind
+      const sway = Math.sin(t * 0.9 + ph) * (0.02 + w * 0.03) + Math.sin(t * 2.6 + ph * 2.1) * (0.004 + w * 0.012);
+      f.rotation.z = defs[i].tilt + sway + w * 0.09 * face - w * 0.03;
+      f.rotation.x = Math.sin(t * 1.7 + ph) * w * 0.025;
     });
   });
   return (
@@ -159,10 +162,10 @@ export function Grass({ count = 6000 }: { count?: number }) {
       sh.vertexShader = "uniform float uTime; uniform vec3 uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         vec3 ip = instanceMatrix[3].xyz; float bend = pow(clamp(position.y / .32, 0., 1.), 2.);
         float w = length(uWind); vec2 wd = uWind.xz / max(w, .001);
-        float wave = sin(uTime * (1.4 + w * 3.) - dot(ip.xz, wd) * 2.2) * .5 + .5; // gust front rolls across the patch
-        vec3 lean = vec3(wd.x, 0., wd.y) * (w * (.05 + .1 * wave)) + vec3(sin(uTime * 2.7 + ip.z * 1.7), 0., cos(uTime * 2.1 + ip.x)) * .012;
+        float wave = sin(uTime * (1.1 + w * 1.5) - dot(ip.xz, wd) * 1.6) * .5 + .5; // gust front rolls across the patch
+        vec3 lean = vec3(wd.x, 0., wd.y) * (w * (.025 + .035 * wave)) + vec3(sin(uTime * 1.9 + ip.z * 1.7), 0., cos(uTime * 1.6 + ip.x)) * .006;
         mat3 inv = transpose(mat3(instanceMatrix));
-        transformed += (inv * lean) * bend * 3.;`);
+        transformed += (inv * lean) * bend * 2.;`);
     };
     const list: { m: THREE.Matrix4; c: THREE.Color }[] = [], o = new THREE.Object3D();
     let tries = 0;
@@ -255,27 +258,27 @@ export function Bottles() {
   );
 }
 
-/* ── Sand blown across the beach during gusts ── */
+/* ── Sand blown low over the beach during gusts (saltation: a few cm above the ground) ── */
 export function SandDrift() {
+  const heightTex = useMemo(() => heightTexture(), []);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uDrift: { value: 0 }, uGust: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) }, uColor: { value: new THREE.Color("#e9d7b0") } },
-    vertexShader: `attribute vec3 aSeed; uniform float uDrift, uGust; uniform vec2 uDir; varying float vA;
+    uniforms: { uDrift: { value: 0 }, uGust: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) }, uH: { value: heightTex }, uColor: { value: new THREE.Color("#efe2c4") } },
+    vertexShader: `attribute vec3 aSeed; uniform float uDrift, uGust; uniform vec2 uDir; uniform sampler2D uH; varying float vA;
       void main(){
-        float L = 7.;
-        float s = mod(uDrift * (1.6 + aSeed.x) + aSeed.y * L, L) - L * .5;           // travel along the wind
-        vec2 side = vec2(-uDir.y, uDir.x) * (aSeed.z - .5) * 6.;
-        vec2 xz = uDir * s + side;
-        float r = length(xz);
-        vA = uGust * smoothstep(3.6, 2.6, r) * smoothstep(-3.5, -2.5, s) * smoothstep(3.5, 2.5, s);
-        vec3 p = vec3(xz.x, position.y + sin(uDrift * 3. + aSeed.x * 20.) * .05, xz.y);
-        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = (2. + aSeed.x * 2.) * 18. / -mv.z;
+        float L = 6.5;
+        float s = mod(uDrift * (1.2 + aSeed.x * .8) + aSeed.y * L, L) - L * .5;
+        vec2 xz = uDir * s + vec2(-uDir.y, uDir.x) * (aSeed.z - .5) * 5.;
+        float g = texture2D(uH, (xz + 9.) / 18.).r * 4. - 2.;                 // ground height under the grain
+        vA = smoothstep(.15, .5, uGust) * smoothstep(.12, .25, g) * smoothstep(-3.2, -2.4, s) * smoothstep(3.2, 2.4, s);
+        vec3 p = vec3(xz.x, g + .015 + aSeed.x * .05 + abs(sin(uDrift * 4. + aSeed.y * 30.)) * .03, xz.y);
+        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = (1. + aSeed.x) * 12. / -mv.z;
       }`,
-    fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(uColor, smoothstep(.5, .1, d) * vA * .7); }`,
-  }), []);
+    fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(uColor, smoothstep(.5, .15, d) * vA * .35); }`,
+  }), [heightTex]);
   const geo = useMemo(() => {
-    const n = 700, pos = new Float32Array(n * 3), seed = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { pos[i * 3 + 1] = 0.5 + Math.random() * 0.25; seed.set([Math.random(), Math.random(), Math.random()], i * 3); }
+    const n = 900, pos = new Float32Array(n * 3), seed = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) seed.set([Math.random(), Math.random(), Math.random()], i * 3);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 3)); return g;
   }, []);
   useFrame(() => { mat.uniforms.uDrift.value = wind.drift; mat.uniforms.uGust.value = wind.gust; mat.uniforms.uDir.value.copy(wind.dir); });

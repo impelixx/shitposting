@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { fbm, islandHeight, mood, PALMS, PROPS } from "./world";
+import { fbm, islandHeight, mood, PROPS } from "./world";
 
 const V3 = THREE.Vector3;
 const ground = (x: number, z: number) => islandHeight(x, z);
@@ -172,44 +172,6 @@ function Sign() {
   );
 }
 
-/* ── hammock between the first two palms ── */
-function Hammock() {
-  const { geo, ends } = useMemo(() => {
-    const [p0, p1] = PALMS;
-    const A = new V3(p0.x, ground(p0.x, p0.z) + 1.0, p0.z), B = new V3(p1.x, ground(p1.x, p1.z) + 1.0, p1.z);
-    const dir = B.clone().sub(A).normalize();
-    A.addScaledVector(dir, 0.2); B.addScaledVector(dir, -0.2);
-    const side = new V3().crossVectors(dir, new V3(0, 1, 0)).normalize();
-    const U = 28, Vn = 10, pos: number[] = [], col: number[] = [], idx: number[] = [];
-    const stripes = [new THREE.Color("#e6dfcf"), new THREE.Color("#ddd5c3"), new THREE.Color("#e9e3d5"), new THREE.Color("#d6ccb8")]; // weathered canvas
-    for (let i = 0; i <= U; i++) for (let j = 0; j <= Vn; j++) {
-      const u = i / U, v = (j / Vn) * 2 - 1, belly = Math.sin(Math.PI * u);
-      const P = A.clone().lerp(B, u)
-        .add(new V3(0, -0.42 * belly - 0.14 * (1 - v * v) * belly, 0))
-        .addScaledVector(side, v * 0.32 * Math.pow(belly, 0.55));
-      pos.push(P.x, P.y, P.z);
-      const c = stripes[Math.floor((j / Vn) * 7.999) % stripes.length]; col.push(c.r, c.g, c.b);
-    }
-    for (let i = 0; i < U; i++) for (let j = 0; j < Vn; j++) {
-      const a = i * (Vn + 1) + j, b = a + Vn + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx); g.computeVertexNormals();
-    return { geo: g, ends: [A, B] };
-  }, []);
-  return (
-    <group>
-      <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.85} /></mesh>
-      {ends.map((e, i) => (
-        <mesh key={i} position={e} rotation-x={Math.PI / 2}><torusGeometry args={[0.2, 0.015, 6, 20]} /><meshStandardMaterial color="#d8c3a0" roughness={0.9} /></mesh>
-      ))}
-    </group>
-  );
-}
-
 export function BeachDetails() {
   return (
     <>
@@ -218,7 +180,6 @@ export function BeachDetails() {
       <Shells />
       <Driftwood />
       <Sign />
-      <Hammock />
     </>
   );
 }

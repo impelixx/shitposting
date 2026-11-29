@@ -49,9 +49,7 @@ export function spotAt(angle: number, targetH: number) {
 }
 
 export const PALMS = [
-  { x: -1.7, z: -1.0, h: 4.3, lean: 1.0, rot: 0.2, seed: 0 },
-  { x: -0.3, z: -2.3, h: 3.5, lean: 0.9, rot: 2.4, seed: 1.7 },
-  { x: 2.0, z: -0.9, h: 2.9, lean: 0.8, rot: -0.4, seed: 3.1 },
+  { x: -0.9, z: -1.3, h: 4.6, lean: 1.1, rot: 0.35, seed: 0 },
 ];
 /* ── daylight (single mood, no night) ─────────────── */
 export const DAY = {
@@ -66,13 +64,13 @@ export const MOON_DIR = new THREE.Vector3(-0.45, 0.5, -0.74).normalize();
 /** Shared scene mood: 0 = sunny day, 1 = night. `target` follows the site theme, `night` eases towards it. */
 export const mood = { night: 0, target: 0 };
 /** Wind with gusts: `s` = current strength 0..1, `dir` = direction on the XZ plane, `drift` = integrated travel for particles/clouds. */
-export const wind = { s: 0.25, gust: 0, until: 0, next: 3, dir: new THREE.Vector2(0.85, 0.45).normalize(), drift: 0 };
+export const wind = { s: 0.15, gust: 0, until: 0, next: 4, dir: new THREE.Vector2(0.85, 0.45).normalize(), drift: 0 };
 export function updateWind(t: number, dt: number) {
-  if (t > wind.next) { wind.until = t + 1.5 + Math.random() * 2.2; wind.next = wind.until + 3 + Math.random() * 6; }
-  const target = t < wind.until ? 1 : 0;
-  wind.gust += (target - wind.gust) * Math.min(1, dt * (target ? 1.6 : 0.7)); // fast attack, slow release
-  wind.s = 0.22 + 0.78 * wind.gust + Math.sin(t * 1.7) * 0.04;
-  wind.drift += dt * (0.3 + wind.s * 2.2);
+  if (t > wind.next) { wind.until = t + 2 + Math.random() * 2.5; wind.next = wind.until + 5 + Math.random() * 8; }
+  const target = t < wind.until ? 0.45 : 0;
+  wind.gust += (target - wind.gust) * Math.min(1, dt * (target ? 0.8 : 0.45)); // gusts swell in and die away slowly
+  wind.s = 0.14 + wind.gust + Math.sin(t * 0.9) * 0.025 + Math.sin(t * 2.3) * 0.012;
+  wind.drift += dt * (0.25 + wind.s * 1.4);
 }
 export const SUN_DIR = new THREE.Vector3(0.6, 0.72, 0.42).normalize();
 

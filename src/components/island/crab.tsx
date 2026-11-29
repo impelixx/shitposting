@@ -4,18 +4,19 @@
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import { fbm, islandHeight, mood, OBSTACLES } from "./world";
+import { fbm, grassMask, islandHeight, mood, OBSTACLES } from "./world";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const tilt = new V3(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
-const SCALE = 1.05;
+const SCALE = 0.82;
+const REACH = 0.8; // leg span radius in world units — keep the whole crab, not just its centre, clear of things
 const RED = "#b8391a", UNDER = "#e7c98f", TIP = "#2a140c";
 
 function walkable(x: number, z: number) {
   const h = islandHeight(x, z), e = 0.25;
   const slope = Math.hypot(islandHeight(x + e, z) - islandHeight(x - e, z), islandHeight(x, z + e) - islandHeight(x, z - e)) / (2 * e);
-  return h > 0.12 && slope < 0.5 && OBSTACLES.every((o) => Math.hypot(o.x - x, o.z - z) > o.r * 0.85 + 0.25);
+  return h > 0.14 && slope < 0.38 && grassMask(x, z, h) < 0.1 && OBSTACLES.every((o) => Math.hypot(o.x - x, o.z - z) > o.r * 0.6 + REACH);
 }
 
 /** Red on top, cream underneath — by world-space normal, like the real animal. */
