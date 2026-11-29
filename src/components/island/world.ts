@@ -65,6 +65,10 @@ export const MOON_DIR = new THREE.Vector3(-0.45, 0.5, -0.74).normalize();
 export const mood = { night: 0, target: 0 };
 /** Wind with gusts: `s` = current strength 0..1, `dir` = direction on the XZ plane, `drift` = integrated travel for particles/clouds. */
 export const wind = { s: 0.15, gust: 0, until: 0, next: 4, dir: new THREE.Vector2(0.85, 0.45).normalize(), drift: 0 };
+// debug hook (?debug in the URL): lets tooling sample live wind/crab state
+export const DEBUG = typeof window !== "undefined" && new URLSearchParams(location.search).has("debug");
+if (DEBUG) (window as unknown as { __island?: object }).__island = { wind, mood };
+
 export function updateWind(t: number, dt: number) {
   if (t > wind.next) { wind.until = t + 2 + Math.random() * 2.5; wind.next = wind.until + 5 + Math.random() * 8; }
   const target = t < wind.until ? 0.45 : 0;

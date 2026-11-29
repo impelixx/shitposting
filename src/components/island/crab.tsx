@@ -4,12 +4,14 @@
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import { fbm, grassMask, islandHeight, mood, OBSTACLES } from "./world";
+import { DEBUG, fbm, grassMask, islandHeight, mood, OBSTACLES } from "./world";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const tilt = new V3(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
 const SCALE = 0.82;
+const STRIDE = 0.24;    // leg-local stride per half step cycle
+const REACH_AMP = 0.14; // leg extension amplitude (fraction of leg length)
 const REACH = 0.8; // leg span radius in world units — keep the whole crab, not just its centre, clear of things
 const RED = "#b8391a", UNDER = "#e7c98f", TIP = "#2a140c";
 
@@ -176,7 +178,7 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
   const body = useRef<THREE.Group>(null);
   const legs = useRef<THREE.Group[]>([]);
   const arms = useRef<THREE.Group[]>([]);
-  const s = useRef({ pos: new V3(0.5, 0, 1.5), target: new V3(0.5, 0, 1.5), yaw: 0, speed: 0, idle: 1, phase: 0, rear: 0, init: false });
+  const s = useRef({ pos: new V3(0.5, 0, 1.5), target: new V3(0.5, 0, 1.5), yaw: 0, dirSign: 1, speed: 0, idle: 1, phase: 0, rear: 0, init: false });
 
   const pick = () => {
     for (let k = 0; k < 60; k++) {
@@ -189,6 +191,7 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
   useFrame(({ clock }, dt) => {
     dt = Math.min(dt, 0.05);
     const st = s.current, t = clock.elapsedTime;
+    if (DEBUG) (window as unknown as { __crab?: object }).__crab = st;
     if (!st.init) { if (!walkable(st.pos.x, st.pos.z)) st.pos.copy(pick()); st.target.copy(st.pos); st.init = true; }
     if (targetRef.current) { st.target.set(targetRef.current.x, 0, targetRef.current.z); targetRef.current = null; st.idle = 0; }
     const to = st.target.clone().sub(st.pos); to.y = 0;
@@ -198,15 +201,19 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
     if (moving) {
       const next = st.pos.clone().addScaledVector(to.normalize(), Math.min(dist, st.speed * dt));
       if (walkable(next.x, next.z)) st.pos.copy(next); else st.target.copy(st.pos);
-      let yaw = Math.atan2(-to.z, to.x);
-      if (Math.cos(yaw) < 0) yaw += Math.PI;
-      let d = yaw - st.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); st.yaw += d * Math.min(1, dt * 2.5);
+      // walk sideways: local +x (or -x) points along the path; keep the face towards the viewer
+      let yaw = Math.atan2(-to.z, to.x), sign = 1;
+      if (Math.cos(yaw) < 0) { yaw += Math.PI; sign = -1; }
+      let d = yaw - st.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      st.yaw += THREE.MathUtils.clamp(d, -dt * 1.6, dt * 1.6); // turn gently, never snap
+      st.dirSign = sign;
     } else {
       st.idle += dt;
       if (!night && st.idle > 3 + Math.random() * 5) { st.idle = 0; st.target.copy(pick()); }
     }
     st.rear = Math.max(0, st.rear - dt * 0.45);
-    st.phase += dt * 9 * Math.min(1, st.speed / 0.5);
+    // step rate follows ground speed so planted feet don't slide: half a cycle covers one stride (~0.2)
+    st.phase += dt * Math.PI * st.speed / (STRIDE * SCALE);
 
     const { x, z } = st.pos, e = 0.3;
     const hx0 = islandHeight(x - e, z), hx1 = islandHeight(x + e, z), hz0 = islandHeight(x, z - e), hz1 = islandHeight(x, z + e);
@@ -225,9 +232,13 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
     }
     legs.current.forEach((l, i) => {
       if (!l) return;
+      // sideways gait (alternating tripods): leading legs reach and pull, trailing legs push.
+      // stance (sin < 0): foot planted, moves back relative to the body; swing (sin > 0): foot lifted and brought forward.
       const side = i < 3 ? -1 : 1, k = i % 3, ph = st.phase + ((k + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-      l.rotation.y = Math.sin(ph) * 0.2 * walk;
-      l.rotation.z = side * Math.max(0, Math.cos(ph)) * 0.14 * walk;
+      const reach = Math.cos(ph) * -st.dirSign * side * REACH_AMP * walk;
+      l.scale.x = 1 + reach;
+      l.rotation.z = side * Math.max(0, Math.sin(ph)) * 0.22 * walk; // lift during swing
+      l.rotation.y = Math.sin(ph + k) * 0.04 * walk;                   // a little natural wobble
     });
     arms.current.forEach((a, i) => { if (a) { a.rotation.x = -rear * 0.9 + Math.sin(t * 0.8 + i) * 0.02; a.rotation.y = (i ? 1 : -1) * rear * 0.35; } });
   });
