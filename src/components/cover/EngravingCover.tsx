@@ -121,7 +121,7 @@ export default function EngravingCover() {
         }
         ctx.strokeStyle = ink;
         // crab: paces left and right along the island, pauses now and then
-        const range = iw * 0.28;
+        const range = iw * 0.2; // stay on the flat top of the island
         if (!reduced) { // real time step: same speed at 60 and 120 Hz; legs advance with distance walked, not with frames
           if (crab.pause > 0) crab.pause -= dt;
           else {
@@ -131,11 +131,20 @@ export default function EngravingCover() {
             else if (Math.random() < dt * 0.25) crab.pause = 0.6 + Math.random() * 1.2; // ~one stop every 4 s
           }
         }
-        const cxp = ix + iw * 0.12 + crab.x * range, cyp = hz - ih * 0.55 - 4, cs = M * 0.012, walking = crab.pause <= 0;
+        // stand on the island outline: sample the same bezier the mound is drawn with at the crab's x
+        const cxp = ix + iw * 0.12 + crab.x * range, cs = M * 0.012, walking = crab.pause <= 0;
+        const bez = (t: number, p0: number, p1: number, p2: number, p3: number) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3;
+        const groundAt = (gx: number) => {
+          let lo = 0, hi = 1;
+          for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (bez(m, ix - iw / 2, ix - iw * 0.3, ix + iw * 0.25, ix + iw / 2) < gx) lo = m; else hi = m; }
+          return bez((lo + hi) / 2, hz + 2, hz - ih, hz - ih * 1.1, hz + 2) - 0.7; // sit on the drawn line, not inside it
+        };
+        const groundY = groundAt(cxp);
+        const cyp = groundY - cs * 0.9; // body sits one leg-height above the sand
         ctx.lineWidth = 1.2; ctx.strokeStyle = ink;
         for (let l = 0; l < 4; l++) for (const sd of [-1, 1]) {
           const kick = walking ? Math.sin(crab.phase + l * 1.4 + (sd > 0 ? Math.PI : 0)) * cs * 0.35 : 0;
-          ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.6, cyp); ctx.lineTo(cxp + sd * cs * (1.3 + l * 0.18), cyp - cs * 0.5 + kick * 0.3); ctx.lineTo(cxp + sd * cs * (1.6 + l * 0.22) + kick, cyp + cs * 0.9); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.6, cyp); ctx.lineTo(cxp + sd * cs * (1.3 + l * 0.18), cyp - cs * 0.5 + kick * 0.3); const fx = cxp + sd * cs * (1.6 + l * 0.22) + kick; ctx.lineTo(fx, groundAt(fx) - (walking ? Math.max(0, kick) * 0.4 : 0)); ctx.stroke(); // each foot on the sand under it
         }
         ctx.fillStyle = a; ctx.beginPath(); ctx.ellipse(cxp, cyp, cs * 1.1, cs * 0.7, 0, 0, 7); ctx.fill(); ctx.stroke();
         for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.7, cyp - cs * 0.3); ctx.lineTo(cxp + sd * cs * 1.5, cyp - cs * 1.2); ctx.stroke(); ctx.fillStyle = a; ctx.beginPath(); ctx.arc(cxp + sd * cs * 1.6, cyp - cs * 1.35, cs * 0.4, 0, 7); ctx.fill(); ctx.stroke(); }
