@@ -95,9 +95,10 @@ export default function EngravingCover() {
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, revealX, H); ctx.clip();
         ctx.fillStyle = paper; ctx.strokeStyle = ink; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(ix - iw / 2, hz + 2); ctx.bezierCurveTo(ix - iw * 0.3, hz - ih, ix + iw * 0.25, hz - ih * 1.1, ix + iw / 2, hz + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.lineWidth = 0.7; ctx.globalAlpha = 0.5; // hatching on the sand
+        ctx.save(); ctx.clip(); // hatching on the sand, kept strictly inside the island outline
+        ctx.lineWidth = 0.7; ctx.globalAlpha = 0.5;
         for (let k = 1; k < 6; k++) { const yy = hz - ih * 0.15 * k; ctx.beginPath(); ctx.moveTo(ix - iw * (0.42 - k * 0.05), yy + 3); ctx.lineTo(ix + iw * (0.4 - k * 0.05), yy + 3); ctx.stroke(); }
-        ctx.globalAlpha = 1;
+        ctx.restore(); ctx.globalAlpha = 1; ctx.lineWidth = 1.4;
         // palm, pen-drawn and kept simple: outlined trunk with a few rings, seven fronds of short even
         // leaflets. Wind bends each frond as a whole (no per-leaflet jitter), so the shape never warps.
         const bx = ix - iw * 0.08, by = hz - ih * 0.62, th = M * 0.2 + ih * 0.18, lean = M * 0.05;
@@ -171,7 +172,20 @@ export default function EngravingCover() {
           ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.6, cyp); ctx.lineTo(cxp + sd * cs * (1.3 + l * 0.18), cyp - cs * 0.5 + kick * 0.3); const fx = cxp + sd * cs * (1.6 + l * 0.22) + kick; ctx.lineTo(fx, groundAt(fx) - (walking ? Math.max(0, kick) * 0.4 : 0)); ctx.stroke(); // each foot on the sand under it
         }
         ctx.fillStyle = a; ctx.beginPath(); ctx.ellipse(cxp, cyp, cs * 1.1, cs * 0.7, 0, 0, 7); ctx.fill(); ctx.stroke();
-        for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.7, cyp - cs * 0.3); ctx.lineTo(cxp + sd * cs * 1.5, cyp - cs * 1.2); ctx.stroke(); ctx.fillStyle = a; ctx.beginPath(); ctx.arc(cxp + sd * cs * 1.6, cyp - cs * 1.35, cs * 0.4, 0, 7); ctx.fill(); ctx.stroke(); }
+        for (const sd of [-1, 1]) {
+          // arm: body → elbow → pincer; the pincer is a fat claw with an open notch, held up and out
+          const ex = cxp + sd * cs * 1.35, ey = cyp - cs * 0.55, px = cxp + sd * cs * 1.55, py = cyp - cs * 1.15;
+          ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.8, cyp - cs * 0.2); ctx.lineTo(ex, ey); ctx.lineTo(px, py + cs * 0.2); ctx.stroke();
+          const rot = sd * -0.5;
+          ctx.fillStyle = a; ctx.beginPath(); ctx.ellipse(px, py, cs * 0.5, cs * 0.3, rot - sd * 1.2, 0, 7); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = paper; ctx.lineWidth = 1.3; ctx.beginPath(); // the gap between the two jaws
+          ctx.moveTo(px + sd * cs * 0.05, py - cs * 0.05); ctx.lineTo(px + sd * cs * 0.32, py - cs * 0.42); ctx.stroke();
+          ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+          // eyes on short stalks
+          const eyx = cxp + sd * cs * 0.32, eyy = cyp - cs * 0.95;
+          ctx.beginPath(); ctx.moveTo(cxp + sd * cs * 0.25, cyp - cs * 0.6); ctx.lineTo(eyx, eyy); ctx.stroke();
+          ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(eyx, eyy, cs * 0.13, 0, 7); ctx.fill();
+        }
         ctx.restore();
       }
 
