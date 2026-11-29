@@ -3,8 +3,7 @@
 //  • a small line-drawn island with a palm on the horizon, a little crab pacing on it, gulls drifting.
 //  • intro: lines are "drawn in" left to right like a pen; scroll: the sun sets while the feed slides up.
 //  • night theme: dark paper, light ink, crescent moon and stars. Reduced motion → one still frame.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { startSurf, stopSurf, surfWind } from "./surf";
+import { useEffect, useRef, type CSSProperties } from "react";
 import "./engraving.css";
 
 type Pal = { paper: string; ink: string; a: string; b: string; night: boolean };
@@ -20,7 +19,6 @@ const setShot = (s: "flying" | "done") => { document.documentElement.dataset.sho
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
 export default function EngravingCover() {
-  const [sound, setSound] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -59,7 +57,6 @@ export default function EngravingCover() {
         wind.gust += (target - wind.gust) * Math.min(1, dt * (target ? 0.8 : 0.45));
       }
       const g = wind.gust;
-      surfWind.gust = g; surfWind.s = 0.2 + g * 0.6;
       if (debug) (window as unknown as { __eg?: object }).__eg = { crab, gust: g, t: time };
       const { paper, ink, a, b, night } = pal;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -100,64 +97,35 @@ export default function EngravingCover() {
         ctx.lineWidth = 0.7; ctx.globalAlpha = 0.5; // hatching on the sand
         for (let k = 1; k < 6; k++) { const yy = hz - ih * 0.15 * k; ctx.beginPath(); ctx.moveTo(ix - iw * (0.42 - k * 0.05), yy + 3); ctx.lineTo(ix + iw * (0.4 - k * 0.05), yy + 3); ctx.stroke(); }
         ctx.globalAlpha = 1;
-        // palm, drawn like an engraving: outlined tapering trunk with leaf-scar rings, coconuts,
-        // and pinnate fronds whose long narrow leaflets hang under gravity and stream downwind in gusts
-        const bx = ix - iw * 0.08, by = hz - ih * 0.8, th = M * 0.21, lean = M * 0.055;
+        // palm: a clean ink silhouette, same weight as the sun; leans and streams with the wind
+        const bx = ix - iw * 0.08, by = hz - ih * 0.8, th = M * 0.2, lean = M * 0.05;
         const sway = (Math.sin(time * 0.8) * 0.004 + g * 0.012 + Math.sin(time * 2.1) * g * 0.003) * M;
-        const tx = bx + lean + sway, ty = by - th, qcx = bx + lean * 0.12, qcy = by - th * 0.55;
+        const tx = bx + lean + sway, ty = by - th, qcx = bx + lean * 0.1, qcy = by - th * 0.55;
         const trunk = (u: number) => ({ x: (1 - u) ** 2 * bx + 2 * (1 - u) * u * qcx + u * u * tx, y: (1 - u) ** 2 * by + 2 * (1 - u) * u * qcy + u * u * ty });
-        const tw = (u: number) => M * (0.0105 * (1 - 0.45 * u) + 0.013 * Math.max(0, 1 - u * 6) ** 2); // taper + swollen bole
-        const L: { x: number; y: number }[] = [], Rr: { x: number; y: number }[] = [];
-        for (let k = 0; k <= 40; k++) {
-          const u = k / 40, p = trunk(u), q = trunk(Math.min(1, u + 0.01)), dx = q.x - p.x, dy = q.y - p.y, n = Math.hypot(dx, dy) || 1, w = tw(u);
-          L.push({ x: p.x + (dy / n) * w, y: p.y - (dx / n) * w }); Rr.push({ x: p.x - (dy / n) * w, y: p.y + (dx / n) * w });
-        }
-        ctx.fillStyle = paper; ctx.beginPath(); L.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); [...Rr].reverse().forEach((p) => ctx.lineTo(p.x, p.y)); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = ink; ctx.lineWidth = 1.3;
-        for (const side of [L, Rr]) { ctx.beginPath(); side.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); }
-        ctx.lineWidth = 0.8; ctx.globalAlpha = 0.85;
-        for (let k = 2; k < 40; k += 2) { // leaf-scar rings, bowed like on a round trunk
-          const l = L[k], r = Rr[k], m = trunk(k / 40), m2 = trunk(Math.max(0, k / 40 - 0.01));
-          ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.quadraticCurveTo(m.x + (m2.x - m.x) * 0.9, m.y + (m2.y - m.y) * 0.9, r.x, r.y); ctx.stroke();
-        }
-        ctx.globalAlpha = 0.35; // shade the side away from the sun with short hatching
-        for (let k = 3; k < 38; k += 2) { const r = Rr[k], m = trunk(k / 40); ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + (m.x - r.x) * 0.45, r.y + (m.y - r.y) * 0.45 + 2); ctx.stroke(); }
-        ctx.globalAlpha = 1;
-        const R = M * 0.13;
+        const blob = (P: (t: number) => { x: number; y: number }, w: (t: number) => number, steps = 28) => {
+          const A: number[][] = [], B: number[][] = [];
+          for (let k = 0; k <= steps; k++) {
+            const t = k / steps, p = P(t), q = P(Math.min(1, t + 0.01)), o = P(Math.max(0, t - 0.01));
+            const dx = q.x - o.x, dy = q.y - o.y, n = Math.hypot(dx, dy) || 1, ww = w(t);
+            A.push([p.x - (dy / n) * ww, p.y + (dx / n) * ww]); B.push([p.x + (dy / n) * ww, p.y - (dx / n) * ww]);
+          }
+          ctx.beginPath(); A.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); B.reverse().forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill();
+        };
+        ctx.fillStyle = ink;
+        blob(trunk, (u) => M * (0.0062 * (1 - 0.4 * u) + 0.004 * Math.max(0, 1 - u * 5) ** 2));
+        const R = M * 0.12;
         const fronds = [ // angle (deg, screen: -90 = up), relative length, droop
-          [-90, 0.5, 0.08], [-112, 0.62, 0.16], [-68, 0.66, 0.18], [-136, 0.86, 0.3], [-46, 0.9, 0.32],
-          [-160, 1.0, 0.48], [-22, 1.02, 0.5], [-182, 0.92, 0.72], [-2, 0.95, 0.74], [-208, 0.7, 0.9], [26, 0.72, 0.92],
+          [-100, 0.62, 0.2], [-62, 0.7, 0.25], [-145, 0.92, 0.45], [-28, 0.95, 0.48], [-185, 0.85, 0.8], [8, 0.88, 0.82], [-215, 0.6, 1.0],
         ];
         fronds.forEach(([deg, rl, droop], i) => {
           const an = (deg * Math.PI) / 180, len = R * rl, flt = Math.sin(time * (0.9 + g * 1.6) + i * 1.3) * (0.02 + g * 0.05);
           const dx = Math.cos(an + flt), dy = Math.sin(an + flt);
           const ex = tx + dx * len + g * R * 0.22 * (0.4 + Math.abs(dx)), ey = ty + dy * len + droop * len - g * R * 0.04;
-          const cx = tx + dx * len * 0.55 + g * R * 0.06, cy = ty + dy * len * 0.55 - len * 0.14;
+          const cx = tx + dx * len * 0.55 + g * R * 0.06, cy = ty + dy * len * 0.55 - len * 0.16;
           const P = (t: number) => ({ x: (1 - t) ** 2 * tx + 2 * (1 - t) * t * cx + t * t * ex, y: (1 - t) ** 2 * ty + 2 * (1 - t) * t * cy + t * t * ey });
-          ctx.lineWidth = 0.7; ctx.globalAlpha = 0.8;
-          const n = Math.round(15 + rl * 9);
-          for (let s = 0; s < n; s++) {
-            const t = 0.1 + (s / n) * 0.88, p = P(t), q = P(Math.min(1, t + 0.01)), Tx = q.x - p.x, Ty = q.y - p.y, Tn = Math.hypot(Tx, Ty) || 1;
-            const px2 = -Ty / Tn, py2 = Tx / Tn, ll = R * 0.3 * rl * Math.sin(Math.PI * Math.min(1, t * 1.05)) ** 0.7 * (1 - 0.35 * t) + 2;
-            for (const side of [-1, 1]) {
-              const shiver = Math.sin(time * (2.6 + g * 5) + i * 2.1 + s * 0.7 + side) * (0.05 + g * 0.12);
-              let ux = px2 * side * 0.55 + (Tx / Tn) * 0.35 + g * 0.3 + shiver, uy = py2 * side * 0.55 + 0.8 + (Ty / Tn) * 0.35;
-              const un = Math.hypot(ux, uy) || 1; ux /= un; uy /= un;
-              ctx.beginPath(); ctx.moveTo(p.x, p.y);
-              ctx.quadraticCurveTo(p.x + ux * ll * 0.5 + px2 * side * ll * 0.15, p.y + uy * ll * 0.5 + py2 * side * ll * 0.15 - ll * 0.08, p.x + ux * ll, p.y + uy * ll);
-              ctx.stroke();
-            }
-          }
-          ctx.globalAlpha = 1; ctx.lineWidth = 1.4; ctx.strokeStyle = i === 6 ? a : ink; // one rust-tinted frond echoes the sea accents
-          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
-          ctx.strokeStyle = ink;
+          blob(P, (t) => len * 0.085 * Math.sin(Math.PI * Math.min(1, t * 1.08)) ** 0.75 * (1 - 0.3 * t) + 0.4);
         });
-        for (let k = 0; k < 4; k++) { // coconuts tucked under the crown
-          const cx0 = tx + (k - 1.5) * M * 0.0075, cy0 = ty + M * (0.011 + (k % 2) * 0.004), cr = M * 0.0055;
-          ctx.fillStyle = k % 2 ? b : paper; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(cx0, cy0, cr, 0, 7); ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
-          ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx0 + cr * 0.2, cy0 + cr * 0.2, cr * 0.55, 0.3, 2.2); ctx.stroke(); ctx.globalAlpha = 1;
-        }
-        ctx.strokeStyle = ink;
+        ctx.beginPath(); ctx.arc(tx, ty + M * 0.004, M * 0.007, 0, 7); ctx.fill(); // crown knot
         // crab: paces left and right along the island, pauses now and then
         const range = iw * 0.2; // stay on the flat top of the island
         if (!reduced) { // real time step: same speed at 60 and 120 Hz; legs advance with distance walked, not with frames
@@ -235,7 +203,7 @@ export default function EngravingCover() {
     addEventListener("resize", resize); addEventListener("scroll", onScroll, { passive: true }); addEventListener("pointermove", onMove, { passive: true });
     if (reduced) { draw(performance.now()); setShot("done"); }
     else { setShot("flying"); raf = requestAnimationFrame(loop); setTimeout(() => setShot("done"), INTRO * 1000 - 300); }
-    return () => { stopSurf(); cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
+    return () => { cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
   }, []);
 
   return (
@@ -244,13 +212,8 @@ export default function EngravingCover() {
         <canvas ref={canvas} className="eg-canvas" aria-hidden />
         <div className="eg-title">
           <h1>impelix blog</h1>
-          <p>То, что не поместилось в канал знатока, но написать надо</p>
           <a className="eg-hint" href="#feed">листай ↓</a>
         </div>
-        <button className="eg-sound" type="button" aria-pressed={sound} title={sound ? "Выключить прибой" : "Включить звук прибоя"}
-          onClick={() => { if (sound) stopSurf(); else startSurf(); setSound(!sound); }}>
-          {sound ? "🔊 прибой" : "🔈 звук"}
-        </button>
       </div>
     </div>
   );
