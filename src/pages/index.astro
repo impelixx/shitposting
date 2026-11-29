@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import IslandCover from "../components/island/IslandCover";
+import EngravingCover from "../components/cover/EngravingCover";
 import PostCard from "../components/PostCard.astro";
 import Sidebar from "../components/Sidebar.astro";
 import { getPosts } from "../lib/posts";
@@ -8,7 +8,7 @@ const posts = await getPosts();
 const [featured, ...rest] = posts;
 ---
 <Base current="blog" shot>
-  <IslandCover client:load />
+  <EngravingCover client:load />
   <div class="fd-sheet">
     <section id="feed" class="fd">
       <div class="fd-head">
