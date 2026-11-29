@@ -1,0 +1,36 @@
+---
+/** Select text inside an article → a small bubble offers to share the quote to Telegram or copy it with a link. */
+---
+<div class="qs" hidden>
+  <button type="button" data-act="tg">✈︎ в Telegram</button>
+  <button type="button" data-act="copy">⧉ скопировать</button>
+</div>
+<style is:global>
+  .qs { position: absolute; z-index: 45; display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: var(--fg); box-shadow: 0 8px 24px oklch(0.2 0.02 60 / .3); transform: translate(-50%, calc(-100% - 10px)); }
+  .qs[hidden] { display: none; }
+  .qs button { border: 0; background: none; color: var(--bg); font: 500 12px var(--font-sans); padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
+  .qs button:hover { background: color-mix(in oklch, var(--bg) 15%, transparent); }
+  .qs::after { content: ""; position: absolute; left: 50%; top: 100%; border: 6px solid transparent; border-top-color: var(--fg); transform: translateX(-50%); }
+</style>
+<script>
+  const qs = document.querySelector<HTMLDivElement>(".qs")!;
+  const article = document.querySelector(".prose");
+  let quote = "";
+  const hide = () => { qs.hidden = true; };
+  document.addEventListener("selectionchange", () => {
+    const sel = getSelection();
+    if (!article || !sel || sel.isCollapsed || !article.contains(sel.anchorNode)) return hide();
+    quote = sel.toString().trim();
+    if (quote.length < 12) return hide();
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    qs.style.left = `${r.left + r.width / 2 + scrollX}px`; qs.style.top = `${r.top + scrollY}px`; qs.hidden = false;
+  });
+  qs.addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
+  qs.addEventListener("click", async (e) => {
+    const act = (e.target as HTMLElement).closest("button")?.dataset.act;
+    const url = location.href.split("#")[0], text = `«${quote.length > 600 ? quote.slice(0, 597) + "…" : quote}»`;
+    if (act === "tg") open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    if (act === "copy") await navigator.clipboard.writeText(`${text}\n— ${document.title}\n${url}`);
+    hide(); getSelection()?.removeAllRanges();
+  });
+</script>

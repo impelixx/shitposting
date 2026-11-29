@@ -11,8 +11,8 @@ import * as THREE from "three";
 import { Crab } from "./crab";
 import { BeachDetails } from "./details";
 import { Clouds, Lights, Ocean, Sky, Stars, Terrain } from "./env";
-import { Bottles, Grass, Gulls, Palm } from "./props";
-import { PALMS, rise } from "./world";
+import { Bottles, Grass, Gulls, Palm, SandDrift } from "./props";
+import { PALMS, rise, updateWind } from "./world";
 
 type NumRef = RefObject<number>;
 
@@ -59,6 +59,11 @@ function Rig({ tRef, startRef }: { tRef: NumRef; startRef: NumRef }) {
   return null;
 }
 
+function WindClock() {
+  useFrame(({ clock }, dt) => updateWind(clock.elapsedTime, Math.min(dt, 0.05)), -20);
+  return null;
+}
+
 /** Reports "ready" after a few frames (shaders compiled, first image on screen). */
 function ReadySignal({ onReady }: { onReady: () => void }) {
   const n = useRef(0);
@@ -79,6 +84,7 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
       <PerformanceMonitor onDecline={() => { setLow(true); if (++declines.current >= 2) onDecline(); }} />
       <ReadySignal onReady={onReady} />
+      <WindClock />
       <Environment resolution={128} frames={1}>
         <Lightformer form="rect" intensity={2} color="#fff1d8" position={[8, 8, 6]} scale={[10, 10, 1]} />
         <Lightformer form="rect" intensity={1.4} color="#bfe0ff" position={[0, 12, 0]} rotation-x={Math.PI / 2} scale={[24, 24, 1]} />
@@ -94,6 +100,7 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       {PALMS.map((p, i) => <Palm key={i} {...p} />)}
       <Gulls />
       <Bottles />
+      <SandDrift />
       <BeachDetails />
       <Crab targetRef={target} />
       <Rig tRef={tRef} startRef={startRef} />

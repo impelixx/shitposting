@@ -65,6 +65,15 @@ export const NIGHT = {
 export const MOON_DIR = new THREE.Vector3(-0.45, 0.5, -0.74).normalize();
 /** Shared scene mood: 0 = sunny day, 1 = night. `target` follows the site theme, `night` eases towards it. */
 export const mood = { night: 0, target: 0 };
+/** Wind with gusts: `s` = current strength 0..1, `dir` = direction on the XZ plane, `drift` = integrated travel for particles/clouds. */
+export const wind = { s: 0.25, gust: 0, until: 0, next: 3, dir: new THREE.Vector2(0.85, 0.45).normalize(), drift: 0 };
+export function updateWind(t: number, dt: number) {
+  if (t > wind.next) { wind.until = t + 1.5 + Math.random() * 2.2; wind.next = wind.until + 3 + Math.random() * 6; }
+  const target = t < wind.until ? 1 : 0;
+  wind.gust += (target - wind.gust) * Math.min(1, dt * (target ? 1.6 : 0.7)); // fast attack, slow release
+  wind.s = 0.22 + 0.78 * wind.gust + Math.sin(t * 1.7) * 0.04;
+  wind.drift += dt * (0.3 + wind.s * 2.2);
+}
 export const SUN_DIR = new THREE.Vector3(0.6, 0.72, 0.42).normalize();
 
 /* ── scroll timeline: 0 = cover, 1 = melted into the page ─ */

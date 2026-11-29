@@ -5,6 +5,8 @@ import Callout from "../../components/Callout.astro";
 import Cover from "../../components/Cover.astro";
 import ReadingProgress from "../../components/ReadingProgress.astro";
 import PostCard from "../../components/PostCard.astro";
+import QuoteShare from "../../components/QuoteShare.astro";
+import Sidenote from "../../components/Sidenote.astro";
 import Tags from "../../components/Tags.astro";
 import { fmtLong, getPosts, readingTime } from "../../lib/posts";
 
@@ -29,6 +31,7 @@ const giscus = {
 ---
 <Base title={post.data.title} description={post.data.description} current="blog" og={post.id}>
   <ReadingProgress />
+  <QuoteShare />
   <header class="article-head">
     <Cover post={post} height={300} eager />
     <Tags tags={post.data.tags} />
@@ -45,7 +48,7 @@ const giscus = {
       {toc.length > 1 && toc.map((h) => <a href={`#${h.slug}`} class={`depth-${h.depth}`}>{h.text}</a>)}
     </nav>
     <article class="prose" data-pagefind-body>
-      <Content components={{ Callout }} />
+      <Content components={{ Callout, Sidenote }} />
     </article>
     <div class="rail" />
   </div>

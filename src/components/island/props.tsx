@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { grassMask, islandHeight, noise2, PALMS } from "./world";
+import { grassMask, islandHeight, noise2, PALMS, wind } from "./world";
 
 const V3 = THREE.Vector3;
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -51,16 +51,17 @@ function makeFrond(L: number, dead = false) {
   const pairs = 70;
   for (let k = 0; k < pairs; k++) {
     const t = 0.1 + (k / pairs) * 0.88, B = rib(t), dir = rib(Math.min(1, t + 0.01)).sub(B).normalize();
-    const len = L * 0.34 * Math.sin(Math.PI * Math.min(1, (t - 0.05) * 1.1)) ** 0.7 + 0.05;
+    const len = (L * 0.34 * Math.sin(Math.PI * Math.min(1, (t - 0.05) * 1.1)) ** 0.7 + 0.05) * (0.8 + Math.random() * 0.35);
     for (const side of [-1, 1]) {
+      if (!dead && Math.random() < 0.07) continue; // torn-out leaflets
       const droop = (dead ? 0.9 : 0.45) + Math.random() * 0.15;
       const out = new V3(0, 0, side).addScaledVector(dir, 0.55).normalize(); // leaflets angle forward
       const mid = B.clone().addScaledVector(out, len * 0.55).add(new V3(0, -len * droop * 0.35, 0));
       const end = B.clone().addScaledVector(out, len).add(new V3(0, -len * droop, 0));
       const w = 0.028 * (dead ? 0.7 : 1);
       const n = dir.clone().multiplyScalar(w);
-      c.copy(green).lerp(light, Math.random() * 0.5);
-      const ct = c.clone().lerp(tip, 0.5 + t * 0.3);
+      c.copy(green).lerp(light, Math.random() * 0.5).offsetHSL((Math.random() - 0.5) * 0.03, 0, (Math.random() - 0.5) * 0.05);
+      const ct = Math.random() < 0.12 ? new THREE.Color("#8a6a3c") : c.clone().lerp(tip, 0.5 + t * 0.3); // some sun-burnt tips
       quad(B.clone().sub(n), B.clone().add(n), mid.clone().sub(n), mid.clone().add(n), c, c);
       quad(mid.clone().sub(n), mid.clone().add(n), end.clone().sub(n.clone().multiplyScalar(0.2)), end.clone().add(n.clone().multiplyScalar(0.2)), c, ct);
     }
@@ -73,21 +74,42 @@ function makeFrond(L: number, dead = false) {
   return g;
 }
 
+/** Leaves: the underside reads lighter and yellower, like sunlight coming through the leaf. */
+function leafMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= vec3(1.18, 1.22, 0.82);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(.10, .13, .03);");
+  };
+  return m;
+}
+const LEAF_MAT = leafMaterial();
+
 export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
   const g = useRef<THREE.Group>(null);
   const fronds = useRef<THREE.Group[]>([]);
   const { geo, top } = useMemo(() => makeTrunk(h, lean), [h, lean]);
-  const frond = useMemo(() => makeFrond(2.8), []);
+  const fronds3 = useMemo(() => [makeFrond(2.8), makeFrond(2.6), makeFrond(3.0)], []);
   const deadFrond = useMemo(() => makeFrond(1.7, true), []);
   const defs = useMemo(() => Array.from({ length: 18 }, (_, i) => {
     const dead = i >= 16; // a couple of old brown fronds hang down
     return { ry: (i / 16) * Math.PI * 2 + Math.random() * 0.3, tilt: dead ? -1.15 - Math.random() * 0.2 : i % 3 === 0 ? 0.65 : i % 3 === 1 ? 0.25 : -0.15, s: 0.8 + Math.random() * 0.35, dead };
   }), []);
   const y = islandHeight(x, z);
+  const windAngle = Math.atan2(-wind.dir.y, wind.dir.x);
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    if (g.current) g.current.rotation.z = Math.sin(t * 0.5 + seed) * 0.012;
-    fronds.current.forEach((f, i) => { if (f) f.rotation.z = defs[i].tilt + Math.sin(t * 1.4 + i * 0.8 + seed) * 0.035 + Math.sin(t * 2.9 + i) * 0.01; });
+    const t = clock.elapsedTime, w = wind.s;
+    if (g.current) { // the whole tree leans and rocks downwind
+      g.current.rotation.z = Math.sin(t * 0.5 + seed) * 0.01 - w * 0.035 * Math.cos(windAngle - rot);
+      g.current.rotation.x = w * 0.035 * Math.sin(windAngle - rot);
+    }
+    fronds.current.forEach((f, i) => {
+      if (!f) return;
+      const face = Math.cos(rot + defs[i].ry - windAngle); // +1 = frond points downwind
+      const flutter = Math.sin(t * (1.4 + w * 4) + i * 0.8 + seed) * (0.03 + w * 0.07) + Math.sin(t * (3 + w * 6) + i) * (0.008 + w * 0.025);
+      f.rotation.z = defs[i].tilt + flutter + w * 0.22 * face - w * 0.08; // upwind fronds get lifted & folded back, downwind ones droop
+      f.rotation.x = Math.sin(t * (2 + w * 5) + i * 1.7) * w * 0.06; // twist in gusts
+    });
   });
   return (
     <group position={[x, y, z]} rotation-y={rot}>
@@ -97,7 +119,7 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
           {defs.map((d, i) => (
             <group key={i} rotation-y={d.ry}>
               <group ref={(m) => { if (m) fronds.current[i] = m; }} scale={d.s}>
-                <mesh geometry={d.dead ? deadFrond : frond} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.7} /></mesh>
+                <mesh geometry={d.dead ? deadFrond : fronds3[i % 3]} material={LEAF_MAT} castShadow />
               </group>
             </group>
           ))}
@@ -115,6 +137,7 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
 /* ── Grass: short soft tufts, normals point up so they light like the ground they grow on ── */
 export function Grass({ count = 6000 }: { count?: number }) {
   const time = useMemo(() => ({ value: 0 }), []);
+  const windU = useMemo(() => ({ value: new THREE.Vector3(0.85, 0, 0.45) }), []);
   const { geo, mat, items } = useMemo(() => {
     // one tuft = 3 tapered blades fanned out
     const H = 0.32, blades: THREE.BufferGeometry[] = [];
@@ -132,11 +155,14 @@ export function Grass({ count = 6000 }: { count?: number }) {
     g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = time;
-      sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      sh.uniforms.uTime = time; sh.uniforms.uWind = windU;
+      sh.vertexShader = "uniform float uTime; uniform vec3 uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         vec3 ip = instanceMatrix[3].xyz; float bend = pow(clamp(position.y / .32, 0., 1.), 2.);
-        float gust = sin(uTime * 1.4 + ip.x * .9 + ip.z * .5) + .4 * sin(uTime * 2.7 + ip.z * 1.7);
-        transformed.x += gust * .03 * bend; transformed.z += cos(uTime * 1.1 + ip.x) * .015 * bend;`);
+        float w = length(uWind); vec2 wd = uWind.xz / max(w, .001);
+        float wave = sin(uTime * (1.4 + w * 3.) - dot(ip.xz, wd) * 2.2) * .5 + .5; // gust front rolls across the patch
+        vec3 lean = vec3(wd.x, 0., wd.y) * (w * (.05 + .1 * wave)) + vec3(sin(uTime * 2.7 + ip.z * 1.7), 0., cos(uTime * 2.1 + ip.x)) * .012;
+        mat3 inv = transpose(mat3(instanceMatrix));
+        transformed += (inv * lean) * bend * 3.;`);
     };
     const list: { m: THREE.Matrix4; c: THREE.Color }[] = [], o = new THREE.Object3D();
     let tries = 0;
@@ -154,6 +180,7 @@ export function Grass({ count = 6000 }: { count?: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useFrame(({ clock }) => {
     time.value = clock.elapsedTime;
+    windU.value.set(wind.dir.x * wind.s, 0, wind.dir.y * wind.s);
     const im = ref.current;
     if (im && im.userData.filled !== true) {
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); im.setColorAt(i, it.c); });
@@ -226,4 +253,31 @@ export function Bottles() {
       ))}
     </>
   );
+}
+
+/* ── Sand blown across the beach during gusts ── */
+export function SandDrift() {
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uDrift: { value: 0 }, uGust: { value: 0 }, uDir: { value: new THREE.Vector2(1, 0) }, uColor: { value: new THREE.Color("#e9d7b0") } },
+    vertexShader: `attribute vec3 aSeed; uniform float uDrift, uGust; uniform vec2 uDir; varying float vA;
+      void main(){
+        float L = 7.;
+        float s = mod(uDrift * (1.6 + aSeed.x) + aSeed.y * L, L) - L * .5;           // travel along the wind
+        vec2 side = vec2(-uDir.y, uDir.x) * (aSeed.z - .5) * 6.;
+        vec2 xz = uDir * s + side;
+        float r = length(xz);
+        vA = uGust * smoothstep(3.6, 2.6, r) * smoothstep(-3.5, -2.5, s) * smoothstep(3.5, 2.5, s);
+        vec3 p = vec3(xz.x, position.y + sin(uDrift * 3. + aSeed.x * 20.) * .05, xz.y);
+        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = (2. + aSeed.x * 2.) * 18. / -mv.z;
+      }`,
+    fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(uColor, smoothstep(.5, .1, d) * vA * .7); }`,
+  }), []);
+  const geo = useMemo(() => {
+    const n = 700, pos = new Float32Array(n * 3), seed = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i * 3 + 1] = 0.5 + Math.random() * 0.25; seed.set([Math.random(), Math.random(), Math.random()], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 3)); return g;
+  }, []);
+  useFrame(() => { mat.uniforms.uDrift.value = wind.drift; mat.uniforms.uGust.value = wind.gust; mat.uniforms.uDir.value.copy(wind.dir); });
+  return <points geometry={geo} material={mat} frustumCulled={false} />;
 }

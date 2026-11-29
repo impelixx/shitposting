@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { DAY, GLSL_NOISE, grassMask, islandHeight, MOON_DIR, mood, NIGHT, noise2, SUN_DIR } from "./world";
+import { DAY, GLSL_NOISE, grassMask, islandHeight, MOON_DIR, mood, NIGHT, noise2, SUN_DIR, wind } from "./world";
 
 const mixC = (a: THREE.Color, b: THREE.Color, t: number, out: THREE.Color) => out.copy(a).lerp(b, t);
 
@@ -53,7 +53,7 @@ export function Clouds() {
   useFrame(({ clock, camera }) => {
     mixC(tint.day, tint.night, mood.night, mat.color); mat.opacity = 0.95 - mood.night * 0.4;
     refs.forEach((m, i) => {
-      const d = defs[i], a = d.a + clock.elapsedTime * 0.004;
+      const d = defs[i], a = d.a + clock.elapsedTime * 0.002 + wind.drift * 0.004;
       m.position.set(Math.sin(a) * d.d, d.y, -Math.cos(a) * d.d);
       m.lookAt(camera.position.x, d.y, camera.position.z);
     });
@@ -151,7 +151,7 @@ export function Ocean() {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
-      uTime: { value: 0 }, uHeight: { value: heightTex },
+      uTime: { value: 0 }, uWind: { value: 0.3 }, uHeight: { value: heightTex },
       uDeep: { value: new THREE.Color("#0e4a73") }, uMid: { value: new THREE.Color("#18789a") }, uShallow: { value: new THREE.Color("#4cc4b8") }, uFoam: { value: new THREE.Color("#ffffff") },
       uHorizon: { value: DAY.haze.clone() }, uZenith: { value: DAY.mid.clone() }, uLightDir: { value: SUN_DIR.clone() }, uLightCol: { value: DAY.sun.clone() }, uNight: { value: 0 },
     },
@@ -176,7 +176,7 @@ export function Ocean() {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uNight; uniform sampler2D uHeight;
+      uniform float uTime, uNight, uWind; uniform sampler2D uHeight;
       uniform vec3 uDeep, uMid, uShallow, uFoam, uHorizon, uZenith, uLightDir, uLightCol;
       varying vec3 vW; varying vec3 vN; varying float vCrest;
       ${GLSL_NOISE}
@@ -184,7 +184,7 @@ export function Ocean() {
       void main(){
         vec2 p = vW.xz;
         vec2 g = dn(p * 1.6 + uTime * vec2(.22, .1)) * .55 + dn(p * 4.1 - uTime * vec2(.09, .27)) * .3 + dn(p * 10.5 + uTime * .35) * .15;
-        vec3 n = normalize(vN + vec3(g.x, 0., g.y) * .16);
+        vec3 n = normalize(vN + vec3(g.x, 0., g.y) * (.1 + uWind * .18)); // gusts roughen the surface
         vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
         vec2 huv = (p + 9.) / 18.;
         float th = (huv.x < 0. || huv.x > 1. || huv.y < 0. || huv.y > 1.) ? -2. : texture2D(uHeight, huv).r * 4. - 2.;
@@ -214,7 +214,7 @@ export function Ocean() {
   }), [heightTex]);
   useFrame(({ clock }) => {
     const u = mat.uniforms, n = mood.night;
-    u.uTime.value = clock.elapsedTime; u.uNight.value = n;
+    u.uTime.value = clock.elapsedTime; u.uNight.value = n; u.uWind.value = wind.s;
     mixC(DAY.haze, NIGHT.haze, n, u.uHorizon.value); mixC(DAY.mid, NIGHT.mid, n, u.uZenith.value);
     u.uLightDir.value.copy(SUN_DIR).lerp(MOON_DIR, n).normalize(); mixC(DAY.sun, NIGHT.moon, n, u.uLightCol.value);
   });

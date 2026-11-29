@@ -1,0 +1,10 @@
+---
+/** Margin note: <Sidenote>…</Sidenote>. On wide screens it floats into the empty right column, on narrow ones it sits inline. */
+---
+<span class="sidenote" role="note"><slot /></span>
+<style is:global>
+  .sidenote { display: block; margin: .6em 0 1em; padding-left: 12px; border-left: 2px solid var(--accent); font-size: 14px; line-height: 1.55; color: var(--fg-mute); }
+  @media (min-width: 1101px) {
+    .sidenote { float: right; clear: right; width: 200px; margin: .2em -236px 1em 0; padding: 0 0 0 12px; font-size: 13px; }
+  }
+</style>
