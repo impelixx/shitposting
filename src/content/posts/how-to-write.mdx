@@ -44,9 +44,9 @@ draft: false
 
 ## Код
 
-Подсветка работает из коробки:
+У блока кода может быть имя файла (`title="файл.ts"` после языка) и подсвеченные строки (`{2}`). Кнопка «скопировать» появляется сама:
 
-```ts
+```ts title="src/lib/posts.ts" {2}
 export function readingTime(text: string) {
   return Math.max(1, Math.round(text.split(/\s+/).length / 200));
 }

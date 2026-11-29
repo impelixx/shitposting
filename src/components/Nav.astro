@@ -4,14 +4,14 @@ const { current } = Astro.props;
 const links = [
   { key: "blog", href: "/", label: "Статьи", icon: "✎" },
   { key: "tags", href: "/tags", label: "Теги", icon: "#" },
-  { key: "search", href: "/search", label: "Поиск", icon: "⌕" },
+  { key: "search", href: "/search", label: "Поиск ⌘K", icon: "⌕" },
   { key: "about", href: "/about", label: "О блоге", icon: "🏝️" },
 ];
 ---
 <header class="nav">
   <div class="nav-pill">
     <a href="/" class="nav-logo"><span>🏝️</span>impelix</a>
-    {links.map((l) => <a class="tab" href={l.href} aria-current={l.key === current ? "page" : undefined}>{l.label}</a>)}
+    {links.map((l) => <a class="tab" href={l.href} data-cmdk={l.key === "search" ? "" : undefined} aria-current={l.key === current ? "page" : undefined}>{l.label}</a>)}
     <button class="theme-toggle" type="button" aria-label="Переключить ночь на острове" title="Ночь / день"><span class="sun">☀️</span><span class="moon">🌙</span></button>
   </div>
 </header>

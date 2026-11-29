@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
+import CommandPalette from "../components/CommandPalette.astro";
 interface Props { title?: string; description?: string; current?: "blog" | "tags" | "search" | "about"; shot?: boolean; og?: string }
 const { title, description = "То, что не поместилось в канал знатока, но написать надо", current, shot, og = "home" } = Astro.props;
 const ogImage = new URL(`/og/${og}.png`, Astro.site);
@@ -43,5 +44,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <Nav current={current} />
     <slot />
     <Footer />
+    <CommandPalette />
   </body>
 </html>
