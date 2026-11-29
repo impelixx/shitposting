@@ -15,3 +15,16 @@ html[data-shot="done"] .eg-title > :nth-child(3) { transition-delay: .3s; }
 .eg-hint { display: inline-block; margin-top: 18px; font: 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-faint); pointer-events: auto; }
 @media (max-width: 600px) { .eg-title { top: 13vh; padding: 0 20px; } .eg-title p { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .eg-title > * { transition: none; } }
+
+/* loader: the crab runs around a pen-drawn circle until the drawing starts */
+.eg-loader { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; z-index: 3; pointer-events: none; transition: opacity .6s ease; }
+html:not([data-shot="wait"]) .eg-loader { opacity: 0; }
+.eg-loader svg { width: 96px; height: 96px; overflow: visible; }
+.eg-orbit { fill: none; stroke: var(--fg); stroke-width: 1; stroke-dasharray: 2 5; opacity: .5; }
+.eg-runner { transform-origin: 60px 60px; animation: eg-run 1.6s linear infinite; }
+.eg-runner ellipse { fill: var(--rust); }
+.eg-legs { fill: none; stroke: var(--fg); stroke-width: 1.2; stroke-linecap: round; animation: eg-step .2s steps(2) infinite; }
+.eg-loader span { font: 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-faint); }
+@keyframes eg-run { to { transform: rotate(360deg); } }
+@keyframes eg-step { 50% { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .eg-runner, .eg-legs { animation: none; } }

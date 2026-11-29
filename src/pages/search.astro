@@ -1,11 +1,20 @@
 ---
 import Base from "../layouts/Base.astro";
+import { allTags, getPosts } from "../lib/posts";
+const posts = await getPosts();
+const tags = allTags(posts).slice(0, 8);
 ---
 <Base title="Поиск" current="search">
-  <main class="wrap" style="max-width: 860px">
+  <main class="wrap page" style="max-width: 860px">
     <div class="kicker">поиск</div>
     <h1 class="page-title">Что ищем?</h1>
     <div id="search" class="search-box"></div>
+    <div class="search-empty" id="search-empty">
+      <div class="kicker">темы</div>
+      <div class="tag-cloud">{tags.map(([t, n]) => <a href={`/tags/${encodeURIComponent(t)}`}>#{t}<b>{n}</b></a>)}</div>
+      <div class="kicker" style="margin-top:34px">последнее</div>
+      <ul class="search-recent">{posts.slice(0, 5).map((p) => <li><a href={`/posts/${p.id}`}>{p.data.title}</a><span>{p.data.description}</span></li>)}</ul>
+    </div>
     <noscript><p class="page-lead">Поиску нужен JavaScript.</p></noscript>
   </main>
   <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
@@ -13,6 +22,8 @@ import Base from "../layouts/Base.astro";
   <script is:inline>
     window.addEventListener("DOMContentLoaded", () => {
       if (!window.PagefindUI) { document.getElementById("search").innerHTML = '<p class="page-lead">Индекс поиска появляется после <code>npm run build</code>.</p>'; return; }
+      const empty = document.getElementById("search-empty");
+      document.getElementById("search").addEventListener("input", (e) => { empty.hidden = !!e.target.value.trim(); });
       new PagefindUI({ element: "#search", showSubResults: true, showImages: false, translations: { placeholder: "Например, краб или волны", zero_results: "Ничего не нашлось по «[SEARCH_TERM]»" } });
     });
   </script>

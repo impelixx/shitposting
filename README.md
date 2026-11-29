@@ -21,9 +21,15 @@ npm run new-post "Заголовок статьи"
 
 ## Деплой на Vercel
 
-1. Импортируй репозиторий в Vercel — Astro определяется автоматически.
-2. Build command: `npm run build`, output: `dist`.
-3. Включи **Analytics** в настройках проекта — счётчик подключится сам.
+Настройки сборки уже лежат в `vercel.json` (Astro, `npm run build` вместе с поиском Pagefind, папка `dist`, кэш для статики), Node ≥ 22 указан в `package.json`. Остаётся один раз подключить проект:
+
+1. vercel.com → **Add New → Project** → импортируй `impelixx/shitposting`. Ничего не меняй, нажми **Deploy**.
+2. **Settings → Git → Production Branch** — `main`. Пока ветка `astro-migration` не влита, каждый её пуш даёт превью-ссылку, прод не трогается.
+3. **Settings → Domains** → добавь `impelix.dev` и пропиши у регистратора записи, которые покажет Vercel.
+4. **Analytics** → Enable — счётчик подключится сам (скрипт вставляется только на Vercel).
+5. Для комментариев добавь `PUBLIC_GISCUS_*` в **Settings → Environment Variables** (см. ниже) и сделай Redeploy.
+
+Дальше всё само: пуш в `main` → прод, пуш в любую другую ветку или PR → превью.
 
 ## Анонсы в Telegram (необязательно)
 

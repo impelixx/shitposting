@@ -26,7 +26,8 @@ export default function EngravingCover() {
     const cv = canvas.current!, ctx = cv.getContext("2d")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let W = 0, H = 0, dpr = 1, raf = 0, pal = palette(), rise = 0, px = 0, py = 0, visible = true;
-    const t0 = performance.now();
+    let t0 = performance.now();
+    const cleanup: (() => void)[] = [];
     const stars = Array.from({ length: 140 }, () => [Math.random(), Math.random() * 0.5, Math.random()]);
     const crab = { x: 0, dir: 1, pause: 0, phase: 0 };
     // wind: calm breeze with occasional gusts that swell in and die away (frame-rate independent)
@@ -97,35 +98,52 @@ export default function EngravingCover() {
         ctx.lineWidth = 0.7; ctx.globalAlpha = 0.5; // hatching on the sand
         for (let k = 1; k < 6; k++) { const yy = hz - ih * 0.15 * k; ctx.beginPath(); ctx.moveTo(ix - iw * (0.42 - k * 0.05), yy + 3); ctx.lineTo(ix + iw * (0.4 - k * 0.05), yy + 3); ctx.stroke(); }
         ctx.globalAlpha = 1;
-        // palm: a clean ink silhouette, same weight as the sun; leans and streams with the wind
-        const bx = ix - iw * 0.08, by = hz - ih * 0.8, th = M * 0.2, lean = M * 0.05;
-        const sway = (Math.sin(time * 0.8) * 0.004 + g * 0.012 + Math.sin(time * 2.1) * g * 0.003) * M;
+        // palm, pen-drawn and kept simple: outlined trunk with a few rings, seven fronds of short even
+        // leaflets. Wind bends each frond as a whole (no per-leaflet jitter), so the shape never warps.
+        const bx = ix - iw * 0.08, by = hz - ih * 0.62, th = M * 0.2 + ih * 0.18, lean = M * 0.05;
+        const sway = (Math.sin(time * 0.7) * 0.003 + g * 0.01) * M;
         const tx = bx + lean + sway, ty = by - th, qcx = bx + lean * 0.1, qcy = by - th * 0.55;
         const trunk = (u: number) => ({ x: (1 - u) ** 2 * bx + 2 * (1 - u) * u * qcx + u * u * tx, y: (1 - u) ** 2 * by + 2 * (1 - u) * u * qcy + u * u * ty });
-        const blob = (P: (t: number) => { x: number; y: number }, w: (t: number) => number, steps = 28) => {
-          const A: number[][] = [], B: number[][] = [];
-          for (let k = 0; k <= steps; k++) {
-            const t = k / steps, p = P(t), q = P(Math.min(1, t + 0.01)), o = P(Math.max(0, t - 0.01));
-            const dx = q.x - o.x, dy = q.y - o.y, n = Math.hypot(dx, dy) || 1, ww = w(t);
-            A.push([p.x - (dy / n) * ww, p.y + (dx / n) * ww]); B.push([p.x + (dy / n) * ww, p.y - (dx / n) * ww]);
-          }
-          ctx.beginPath(); A.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); B.reverse().forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill();
-        };
-        ctx.fillStyle = ink;
-        blob(trunk, (u) => M * (0.0062 * (1 - 0.4 * u) + 0.004 * Math.max(0, 1 - u * 5) ** 2));
+        const tw = (u: number) => M * (0.0072 * (1 - 0.4 * u) + 0.006 * Math.max(0, 1 - u * 5) ** 2);
+        const L: { x: number; y: number }[] = [], Rr: { x: number; y: number }[] = [];
+        for (let k = 0; k <= 30; k++) {
+          const u = k / 30, p = trunk(u), q = trunk(Math.min(1, u + 0.01)), dx = q.x - p.x, dy = q.y - p.y, n = Math.hypot(dx, dy) || 1, w = tw(u);
+          L.push({ x: p.x + (dy / n) * w, y: p.y - (dx / n) * w }); Rr.push({ x: p.x - (dy / n) * w, y: p.y + (dx / n) * w });
+        }
+        ctx.fillStyle = paper; ctx.beginPath(); L.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); [...Rr].reverse().forEach((p) => ctx.lineTo(p.x, p.y)); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = ink; ctx.lineWidth = 1.3;
+        for (const side of [L, Rr]) { ctx.beginPath(); side.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); }
+        ctx.lineWidth = 0.8; ctx.globalAlpha = 0.7;
+        for (let k = 3; k < 29; k += 3) { ctx.beginPath(); ctx.moveTo(L[k].x, L[k].y); ctx.lineTo(Rr[k].x, Rr[k].y); ctx.stroke(); }
+        ctx.globalAlpha = 1;
         const R = M * 0.12;
         const fronds = [ // angle (deg, screen: -90 = up), relative length, droop
           [-100, 0.62, 0.2], [-62, 0.7, 0.25], [-145, 0.92, 0.45], [-28, 0.95, 0.48], [-185, 0.85, 0.8], [8, 0.88, 0.82], [-215, 0.6, 1.0],
         ];
         fronds.forEach(([deg, rl, droop], i) => {
-          const an = (deg * Math.PI) / 180, len = R * rl, flt = Math.sin(time * (0.9 + g * 1.6) + i * 1.3) * (0.02 + g * 0.05);
-          const dx = Math.cos(an + flt), dy = Math.sin(an + flt);
-          const ex = tx + dx * len + g * R * 0.22 * (0.4 + Math.abs(dx)), ey = ty + dy * len + droop * len - g * R * 0.04;
-          const cx = tx + dx * len * 0.55 + g * R * 0.06, cy = ty + dy * len * 0.55 - len * 0.16;
+          const an = (deg * Math.PI) / 180 + Math.sin(time * 0.9 + i * 1.3) * (0.015 + g * 0.025), len = R * rl;
+          const dx = Math.cos(an), dy = Math.sin(an), push = g * R * 0.2 * (0.4 + Math.abs(dx));
+          const ex = tx + dx * len + push, ey = ty + dy * len + droop * len;
+          const cx = tx + dx * len * 0.55 + push * 0.4, cy = ty + dy * len * 0.55 - len * 0.16;
           const P = (t: number) => ({ x: (1 - t) ** 2 * tx + 2 * (1 - t) * t * cx + t * t * ex, y: (1 - t) ** 2 * ty + 2 * (1 - t) * t * cy + t * t * ey });
-          blob(P, (t) => len * 0.085 * Math.sin(Math.PI * Math.min(1, t * 1.08)) ** 0.75 * (1 - 0.3 * t) + 0.4);
+          ctx.lineWidth = 0.9; ctx.globalAlpha = 0.9;
+          const n = Math.round(9 + rl * 6);
+          for (let s = 1; s <= n; s++) { // even leaflets, both sides, angled out and slightly down
+            const t = 0.12 + (s / n) * 0.84, p = P(t), q = P(Math.min(1, t + 0.01)), Tx = q.x - p.x, Ty = q.y - p.y, Tn = Math.hypot(Tx, Ty) || 1;
+            const ll = R * 0.2 * rl * Math.sin(Math.PI * Math.min(1, t * 1.05)) ** 0.6 + 1.5;
+            for (const side of [-1, 1]) {
+              let ux = (-Ty / Tn) * side + (Tx / Tn) * 0.7, uy = (Tx / Tn) * side + (Ty / Tn) * 0.7 + 0.45;
+              const un = Math.hypot(ux, uy) || 1; ux /= un; uy /= un;
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + ux * ll, p.y + uy * ll); ctx.stroke();
+            }
+          }
+          ctx.globalAlpha = 1; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
         });
-        ctx.beginPath(); ctx.arc(tx, ty + M * 0.004, M * 0.007, 0, 7); ctx.fill(); // crown knot
+        for (let k = 0; k < 3; k++) { // coconuts
+          const cx0 = tx + (k - 1) * M * 0.007, cy0 = ty + M * (0.009 + (k % 2) * 0.004), cr = M * 0.005;
+          ctx.fillStyle = k === 1 ? b : paper; ctx.beginPath(); ctx.arc(cx0, cy0, cr, 0, 7); ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
+        }
         // crab: paces left and right along the island, pauses now and then
         const range = iw * 0.2; // stay on the flat top of the island
         if (!reduced) { // real time step: same speed at 60 and 120 Hz; legs advance with distance walked, not with frames
@@ -202,14 +220,32 @@ export default function EngravingCover() {
     resize(); onScroll();
     addEventListener("resize", resize); addEventListener("scroll", onScroll, { passive: true }); addEventListener("pointermove", onMove, { passive: true });
     if (reduced) { draw(performance.now()); setShot("done"); }
-    else { setShot("flying"); raf = requestAnimationFrame(loop); setTimeout(() => setShot("done"), INTRO * 1000 - 300); }
-    return () => { cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
+    else { // the crab loader runs until fonts are in and at least ~1s has passed, then the drawing starts
+      let gone = false;
+      const begin = () => { if (gone) return; t0 = performance.now(); setShot("flying"); raf = requestAnimationFrame(loop); setTimeout(() => setShot("done"), INTRO * 1000 - 300); };
+      const minWait = Math.max(0, 1000 - performance.now());
+      Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => setTimeout(begin, minWait));
+      cleanup.push(() => { gone = true; });
+    }
+    return () => { cleanup.forEach((fn) => fn()); cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
   }, []);
 
   return (
     <div ref={wrap} className="eg-wrap" style={{ "--rise": 0 } as CSSProperties}>
       <div className="eg-sticky">
         <canvas ref={canvas} className="eg-canvas" aria-hidden />
+        <div className="eg-loader" aria-hidden>
+          <svg viewBox="0 0 120 120">
+            <circle className="eg-orbit" cx="60" cy="60" r="38" />
+            <g className="eg-runner">
+              <g transform="translate(60 22)">
+                <path className="eg-legs" d="M-6 1l-5 4M-6 3l-4 6M6 1l5 4M6 3l4 6M-4-3l-3-5M4-3l3-5" />
+                <ellipse cx="0" cy="0" rx="7.5" ry="5" />
+              </g>
+            </g>
+          </svg>
+          <span>плывём к острову</span>
+        </div>
         <div className="eg-title">
           <h1>impelix blog</h1>
           <a className="eg-hint" href="#feed">листай ↓</a>

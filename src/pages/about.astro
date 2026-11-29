@@ -1,14 +1,26 @@
 ---
 import Base from "../layouts/Base.astro";
+import Horizon from "../components/Horizon.astro";
+import { getPosts } from "../lib/posts";
+const posts = await getPosts();
+const since = posts.at(-1)?.data.date.getFullYear();
 ---
 <Base title="О блоге" current="about">
-  <main class="wrap" style="max-width: 760px">
+  <main class="wrap page">
     <div class="kicker">о блоге</div>
     <h1 class="page-title">Остров, куда выносит длинные мысли</h1>
-    <div class="prose">
-      <p>Здесь я пишу что-то более длинное и осмысленное, что не влезает в рамки одного поста в канале знатока, и иногда что-то более профессиональное.</p>
-      <p>Общей темы нет: что приходит в голову, то и пишу. На острове живёт краб — он следит за порядком и всегда рад гостям.</p>
-      <p>Блог — это статический сайт на <a href="https://astro.build">Astro</a>: статьи лежат в git как MDX-файлы и публикуются пушем.</p>
+    <Horizon />
+    <div class="about">
+      <div class="prose">
+        <p>Здесь я пишу что-то более длинное и осмысленное, что не влезает в рамки одного поста в канале знатока, и иногда что-то более профессиональное.</p>
+        <p>Общей темы нет: что приходит в голову, то и пишу. На острове живёт краб — он следит за порядком и всегда рад гостям.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>статей</dt><dd>{posts.length}</dd></div>
+        {since && <div><dt>пишу с</dt><dd>{since}</dd></div>}
+        <div><dt>где ещё</dt><dd><a href="https://t.me/" rel="me">Telegram</a> · <a href="https://github.com/impelixx" rel="me">GitHub</a> · <a href="/rss.xml">RSS</a></dd></div>
+        <div><dt>как устроен</dt><dd>Astro + MDX, статьи лежат в git и публикуются пушем на Vercel</dd></div>
+      </dl>
     </div>
   </main>
 </Base>

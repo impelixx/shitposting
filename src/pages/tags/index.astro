@@ -1,12 +1,23 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { allTags, getPosts } from "../../lib/posts";
-const tags = allTags(await getPosts());
+import Horizon from "../../components/Horizon.astro";
+import { allTags, getPosts, fmtLong } from "../../lib/posts";
+const posts = await getPosts();
+const tags = allTags(posts).map(([t, n]) => ({ t, n, posts: posts.filter((p) => p.data.tags.includes(t)) }));
 ---
 <Base title="Теги" current="tags">
-  <main class="wrap">
+  <main class="wrap page">
     <div class="kicker">навигация</div>
     <h1 class="page-title">Теги</h1>
-    <div class="tag-cloud">{tags.map(([t, n]) => <a href={`/tags/${encodeURIComponent(t)}`}>#{t}<b>{n}</b></a>)}</div>
+    <p class="page-lead">{tags.length} тем · {posts.length} статей на острове</p>
+    <Horizon island={0.22} sun={false} />
+    <ol class="tag-index">
+      {tags.map(({ t, n, posts }) => (
+        <li>
+          <a class="ti-tag" href={`/tags/${encodeURIComponent(t)}`}>#{t}<b>{n}</b></a>
+          <ul>{posts.map((p) => <li><a href={`/posts/${p.id}`}>{p.data.title}</a><time>{fmtLong(p.data.date)}</time></li>)}</ul>
+        </li>
+      ))}
+    </ol>
   </main>
 </Base>

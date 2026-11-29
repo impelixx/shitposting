@@ -10,7 +10,7 @@ const { tag } = Astro.params;
 const { posts } = Astro.props;
 ---
 <Base title={`#${tag}`} current="tags">
-  <main class="wrap">
+  <main class="wrap page">
     <a class="kicker" href="/tags">← все теги</a>
     <h1 class="page-title">#{tag}</h1>
     <p class="page-lead">{posts.length} {posts.length === 1 ? "статья" : posts.length < 5 ? "статьи" : "статей"}</p>
