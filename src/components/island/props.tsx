@@ -5,7 +5,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { heightTexture } from "./env";
-import { grassMask, islandHeight, noise2, PALMS, wind } from "./world";
+import { DEBUG, grassMask, islandHeight, noise2, PALMS, wind } from "./world";
 
 const V3 = THREE.Vector3;
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -109,10 +109,11 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
       const face = Math.cos(rot + defs[i].ry - windAngle); // +1 = frond points downwind
       const ph = i * 1.37 + seed;
       // slow sway + small quick shiver, both grow a little with the wind; gusts push fronds downwind
-      const sway = Math.sin(t * 0.9 + ph) * (0.02 + w * 0.03) + Math.sin(t * 2.6 + ph * 2.1) * (0.004 + w * 0.012);
-      f.rotation.z = defs[i].tilt + sway + w * 0.09 * face - w * 0.03;
+      const sway = Math.sin(t * 0.9 + ph) * (0.014 + w * 0.06) + Math.sin(t * 2.4 + ph * 2.1) * (0.003 + w * 0.014);
+      f.rotation.z = defs[i].tilt + sway + w * 0.16 * face - w * 0.04;
       f.rotation.x = Math.sin(t * 1.7 + ph) * w * 0.025;
     });
+    if (DEBUG) (window as unknown as { __palm?: number[] }).__palm = fronds.current.map((f) => f.rotation.z);
   });
   return (
     <group position={[x, y, z]} rotation-y={rot}>
