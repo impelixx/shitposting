@@ -14,8 +14,10 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
   <head>
     <meta charset="utf-8" />
     <script is:inline>
-      // apply the saved / system theme before first paint
-      document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      // apply the saved theme before first paint
+      // unless the visitor picked a theme, the island follows their clock: night from 20:00 to 6:00
+      const h = new Date().getHours();
+      document.documentElement.dataset.theme = localStorage.getItem("theme") || (h >= 20 || h < 6 ? "dark" : "light");
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{full}</title>

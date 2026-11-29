@@ -8,6 +8,7 @@ import "./engraving.css";
 
 type Pal = { paper: string; ink: string; a: string; b: string; night: boolean };
 const INTRO = 1.8;
+export const SUNRISE = 6, SUNSET = 20; // local hours; the theme defaults to night between them too
 
 function palette(): Pal {
   const cs = getComputedStyle(document.documentElement);
@@ -33,7 +34,8 @@ export default function EngravingCover() {
     // wind: calm breeze with occasional gusts that swell in and die away (frame-rate independent)
     const wind = { gust: 0, until: 0, next: 4 };
     let last = performance.now();
-    const debug = new URLSearchParams(location.search).has("debug");
+    const params = new URLSearchParams(location.search), debug = params.has("debug");
+    const forcedHour = params.has("hour") ? Number(params.get("hour")) : null; // ?hour=14.5 to preview any time of day
 
     const resize = () => {
       dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
@@ -78,14 +80,19 @@ export default function EngravingCover() {
         for (const [sx, sy, ss] of stars) { if (sx * W > revealX) continue; ctx.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(time * (0.5 + ss) + ss * 9)); ctx.beginPath(); ctx.arc(sx * W, sy * H, 0.6 + ss * 1.3, 0, 7); ctx.fill(); }
         ctx.globalAlpha = 1;
       }
-      // sun / moon sinks with scroll
-      const sx = W * (0.68 + px * 0.01), sr = M * 0.085, sy = hz - sr * 0.55 + rise * sr * 1.6;
+      // sun by day, moon by night, placed by the visitor's local time: rises on the left of its arc at
+      // sunrise, peaks at noon / midnight (right of the title), sets on the right. Scrolling still sinks it.
+      const d = new Date(), hr = forcedHour ?? d.getHours() + d.getMinutes() / 60;
+      const moon = hr < SUNRISE || hr >= SUNSET;
+      const f = moon ? ((hr - SUNSET + 24) % 24) / (24 - SUNSET + SUNRISE) : (hr - SUNRISE) / (SUNSET - SUNRISE);
+      const sr = M * 0.085, peak = W > H ? H * 0.3 : H * 0.36;
+      const sx = W * (0.46 + f * 0.5 + px * 0.01), sy = hz - sr * 0.55 - Math.sin(Math.PI * f) * (hz - sr * 0.55 - peak) + rise * (hz - peak + sr * 1.6) * 0.6;
       if (reveal > 0.3) {
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hz); ctx.clip();
-        ctx.fillStyle = night ? ink : a; ctx.globalAlpha = ease((reveal - 0.3) / 0.7);
+        ctx.fillStyle = moon ? ink : a; ctx.globalAlpha = ease((reveal - 0.3) / 0.7);
         ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7);
-        if (night) { ctx.clip(); ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.arc(sx + sr * 0.42, sy - sr * 0.12, sr, 0, 7, true); } // crescent: disc minus offset disc, sky untouched
-        ctx.fill(night ? "evenodd" : "nonzero");
+        if (moon) { ctx.clip(); ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.arc(sx + sr * 0.42, sy - sr * 0.12, sr, 0, 7, true); } // crescent: disc minus offset disc, sky untouched
+        ctx.fill(moon ? "evenodd" : "nonzero");
         ctx.restore(); ctx.globalAlpha = 1;
       }
 
@@ -214,10 +221,10 @@ export default function EngravingCover() {
       }
       ctx.globalAlpha = 1;
       if (reveal > 0.6) { // sun/moon path on the water
-        ctx.fillStyle = night ? ink : b;
+        ctx.fillStyle = moon ? ink : b;
         for (let r = 0; r < 9; r++) {
           const ry = hz + 10 + r * r * 4.5, rw = sr * (1.4 - r * 0.1) * (0.6 + 0.4 * Math.abs(Math.sin(time * 1.3 + r * 1.7)));
-          ctx.globalAlpha = (night ? 0.5 : 0.85) * (1 - r / 10) * ease((reveal - 0.6) / 0.4) * (1 - rise * 0.7);
+          ctx.globalAlpha = (moon ? 0.5 : 0.85) * (1 - r / 10) * ease((reveal - 0.6) / 0.4) * (1 - rise * 0.7);
           ctx.fillRect(sx - rw / 2 + Math.sin(time + r) * 4, ry, rw, 2 + r * 0.4);
         }
         ctx.globalAlpha = 1;
