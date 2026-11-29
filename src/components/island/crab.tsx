@@ -1,33 +1,41 @@
-"use client";
-// stylized (Pixar-ish) crab: soft velvety shell, big glossy eyes that follow the viewer,
-// blinking, smile + blush, chunky mitten claws, squash & stretch on every step and jump, waves hello.
-import { Html } from "@react-three/drei";
+// Realistic ghost crab (Ocypode): squarish sand-coloured carapace with mottling, club-shaped dark eyes on
+// tall stalks, four pairs of long jointed walking legs with pointed tips, unequal claws.
+// Behaviour like the real thing: bursts of fast sideways scuttling, freezes, folds its eyes, bolts when poked.
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import { islandHeight, mood, OBSTACLES } from "./world";
+import { fbm, islandHeight, mood, OBSTACLES } from "./world";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const tilt = new V3(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
+const SCALE = 0.8;
+
 /** flat-ish dry sand only */
 function walkable(x: number, z: number) {
   const h = islandHeight(x, z), e = 0.25;
   const slope = Math.hypot(islandHeight(x + e, z) - islandHeight(x - e, z), islandHeight(x, z + e) - islandHeight(x, z - e)) / (2 * e);
-  return h > 0.16 && slope < 0.45 && OBSTACLES.every((o) => Math.hypot(o.x - x, o.z - z) > o.r * 0.8);
+  return h > 0.12 && slope < 0.5 && OBSTACLES.every((o) => Math.hypot(o.x - x, o.z - z) > o.r * 0.8);
 }
-const C = { shell: "#ff6a43", claw: "#ff5a36", leg: "#ff7a4e", dark: "#5e1d10" };
 
-function bodyGeometry() {
-  const g = new THREE.SphereGeometry(0.4, 64, 48);
-  const p = g.attributes.position, cols = new Float32Array(p.count * 3);
-  const top = new THREE.Color("#ff5f3a"), mid = new THREE.Color("#ff8a5e"), belly = new THREE.Color("#ffe2c4"), c = new THREE.Color();
+function carapace() {
+  const R = 0.34, g = new THREE.SphereGeometry(R, 80, 56);
+  const p = g.attributes.position, cols = new Float32Array(p.count * 3), c = new THREE.Color();
+  const back = new THREE.Color("#c2a77a"), spot = new THREE.Color("#8e7150"), rim = new THREE.Color("#d9c39c"), belly = new THREE.Color("#ece0c8");
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const ny = y / 0.4;
-    x *= 1.28; y *= y > 0 ? 0.78 : 0.5; z *= z > 0 ? 1.0 : 0.9;
+    const nx = x / R, nz = z / R, ny = y / R;
+    const square = 1 + 0.22 * Math.abs(nx) * Math.abs(nz) * 2; // push corners out → boxy ghost-crab shell
+    x *= 1.12 * square; z *= 0.98 * square;
+    y *= y > 0 ? 0.42 : 0.26;
+    if (nz > 0.55 && ny > -0.2) y -= 0.02 * (nz - 0.55) * 4 * (1 - Math.abs(nx)); // eye grooves at the front edge
+    const g1 = fbm(x * 22 + 3, z * 22, 3), g2 = fbm(x * 60, z * 60 + 7, 2);
+    y += (g1 * 0.006 + g2 * 0.002) * Math.max(0, ny); // pitted shell surface
     p.setXYZ(i, x, y, z);
-    c.copy(top).lerp(mid, THREE.MathUtils.smoothstep(-ny, -0.9, 0.1)).lerp(belly, THREE.MathUtils.smoothstep(-ny, 0.05, 0.4));
+    c.copy(back).lerp(rim, THREE.MathUtils.smoothstep(Math.abs(ny), 0.35, 0.05));
+    if (ny > 0.1 && g1 > 0.12) c.lerp(spot, Math.min(1, (g1 - 0.12) * 4) * 0.8);
+    c.multiplyScalar(0.94 + g2 * 0.12);
+    c.lerp(belly, THREE.MathUtils.smoothstep(-ny, 0.0, 0.35));
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
@@ -35,86 +43,117 @@ function bodyGeometry() {
   return g;
 }
 
-function blobShadow() {
+function contactShadow() {
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const g = c.getContext("2d")!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, "rgba(60,40,20,.55)"); gr.addColorStop(1, "rgba(60,40,20,0)");
+  gr.addColorStop(0, "rgba(40,30,15,.5)"); gr.addColorStop(0.5, "rgba(40,30,15,.22)"); gr.addColorStop(1, "rgba(40,30,15,0)");
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 }
 
-/** capsule between two points */
-function Limb({ a, b, r, color }: { a: number[]; b: number[]; r: number; color: string }) {
+const LEG = "#c9b089";
+
+/** tapered segment between two points */
+function Seg({ a, b, r0, r1, color = LEG, flat = 1 }: { a: number[]; b: number[]; r0: number; r1: number; color?: string; flat?: number }) {
   const { pos, quat, len } = useMemo(() => {
     const A = new V3(...a), B = new V3(...b), d = B.clone().sub(A);
-    return { pos: A.clone().add(B).multiplyScalar(0.5), quat: new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()), len: d.length() };
+    return { pos: A.clone().add(B).multiplyScalar(0.5), quat: new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), len: d.length() };
   }, [a, b]);
-  return <mesh position={pos} quaternion={quat} castShadow><capsuleGeometry args={[r, Math.max(0.001, len), 8, 16]} /><Soft color={color} /></mesh>;
+  return (
+    <mesh position={pos} quaternion={quat} scale={[1, 1, flat]} castShadow>
+      <cylinderGeometry args={[r1, r0, len, 10, 1]} />
+      <meshPhysicalMaterial color={color} roughness={0.5} clearcoat={0.25} clearcoatRoughness={0.5} />
+    </mesh>
+  );
 }
-function Soft({ color }: { color: string }) {
-  return <meshPhysicalMaterial color={color} roughness={0.5} clearcoat={0.35} clearcoatRoughness={0.4} sheen={0.6} sheenColor="#ffc7a8" sheenRoughness={0.5} />;
+function Joint({ at, r, color = LEG }: { at: number[]; r: number; color?: string }) {
+  return <mesh position={at as [number, number, number]}><sphereGeometry args={[r, 10, 8]} /><meshPhysicalMaterial color={color} roughness={0.5} clearcoat={0.25} /></mesh>;
 }
 
-const LINES = ["привет! 👋", "это мой остров", "щёлк-щёлк!", "хи-хи, щекотно", "почитай статьи ↓"];
+/** one walking leg: merus raised like a knee, then down to a pointed dactyl on the sand */
+function Leg({ side, z, k }: { side: number; z: number; k: number }) {
+  const spread = 1 + k * 0.08, zz = z * 1.6;
+  const P = [[0, 0, 0], [side * 0.22 * spread, 0.12, zz * 0.35], [side * 0.34 * spread, 0.12, zz * 0.52], [side * 0.44 * spread, 0.0, zz * 0.68], [side * 0.49 * spread, -0.17, zz * 0.8]];
+  return (
+    <>
+      <Seg a={P[0]} b={P[1]} r0={0.05} r1={0.045} flat={0.55} />
+      <Joint at={P[1]} r={0.04} />
+      <Seg a={P[1]} b={P[2]} r0={0.04} r1={0.034} flat={0.6} />
+      <Joint at={P[2]} r={0.032} />
+      <Seg a={P[2]} b={P[3]} r0={0.032} r1={0.024} flat={0.7} />
+      <Joint at={P[3]} r={0.023} />
+      <Seg a={P[3]} b={P[4]} r0={0.023} r1={0.003} color="#9c805b" />
+    </>
+  );
+}
+
+function Claw({ side, big }: { side: number; big: boolean }) {
+  const s = big ? 1.25 : 0.85;
+  return (
+    <group position={[side * 0.2, -0.02, 0.24]} rotation-y={-side * 0.5}>
+      <Seg a={[0, 0, 0]} b={[side * 0.08, 0.05, 0.12 * s]} r0={0.03} r1={0.028} flat={0.7} />
+      <Joint at={[side * 0.08, 0.05, 0.12 * s]} r={0.028} />
+      <Seg a={[side * 0.08, 0.05, 0.12 * s]} b={[0, 0.04, 0.2 * s]} r0={0.028} r1={0.03} flat={0.7} />
+      {/* chela: palm + fixed finger + movable dactyl */}
+      <mesh position={[side * -0.03, 0.035, 0.24 * s]} rotation-y={side * 0.9} scale={[1.35 * s, 0.9 * s, 0.8 * s]} castShadow>
+        <sphereGeometry args={[0.05, 24, 16]} /><meshPhysicalMaterial color="#e6dcc4" roughness={0.45} clearcoat={0.35} />
+      </mesh>
+      <mesh position={[side * -0.1 * s, 0.025, 0.27 * s]} rotation={[0, side * 0.9, side * Math.PI / 2]} castShadow>
+        <coneGeometry args={[0.018 * s, 0.09 * s, 10]} /><meshPhysicalMaterial color="#efe8d8" roughness={0.4} clearcoat={0.4} />
+      </mesh>
+      <mesh position={[side * -0.1 * s, 0.05, 0.28 * s]} rotation={[0.25, side * 0.9, side * Math.PI / 2]} castShadow>
+        <coneGeometry args={[0.016 * s, 0.085 * s, 10]} /><meshPhysicalMaterial color="#efe8d8" roughness={0.4} clearcoat={0.4} />
+      </mesh>
+    </group>
+  );
+}
 
 export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null> }) {
-  const body = useMemo(() => bodyGeometry(), []);
-  const shadowTex = useMemo(() => blobShadow(), []);
+  const shell = useMemo(() => carapace(), []);
+  const shadowTex = useMemo(() => contactShadow(), []);
   const root = useRef<THREE.Group>(null);
-  const torso = useRef<THREE.Group>(null);
+  const body = useRef<THREE.Group>(null);
   const legs = useRef<THREE.Group[]>([]);
-  const pincers = useRef<THREE.Group[]>([]);
-  const arms = useRef<THREE.Group[]>([]);
   const eyes = useRef<THREE.Group[]>([]);
-  const pupils = useRef<THREE.Group[]>([]);
-  const look = useMemo(() => new V3(), []);
-  const s = useRef({ pos: new V3(0.3, 0, 1.7), target: new V3(0.3, 0, 1.7), yaw: 0, idle: 0, snap: 0, h: 0, vy: 0, land: 0, phase: 0, walk: 0, blink: 3, wave: 2.2, init: false });
-  const [bubble, setBubble] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const say = (t: string) => { setBubble(t); clearTimeout(timer.current); timer.current = setTimeout(() => setBubble(null), 2400); };
+  const s = useRef({ pos: new V3(0.4, 0, 1.6), target: new V3(0.4, 0, 1.6), yaw: 0, speed: 0, idle: 1, phase: 0, eyeFold: 0, init: false });
 
-  const pick = () => {
-    for (let k = 0; k < 40; k++) {
-      const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 2.0, x = Math.cos(a) * r, z = Math.sin(a) * r;
+  const pick = (from?: THREE.Vector3, away?: THREE.Vector3) => {
+    for (let k = 0; k < 60; k++) {
+      let x: number, z: number;
+      if (from && away) { // bolt away from the poke
+        const a = Math.atan2(from.z - away.z, from.x - away.x) + (Math.random() - 0.5) * 1.2, r = 1.2 + Math.random() * 1.2;
+        x = from.x + Math.cos(a) * r; z = from.z + Math.sin(a) * r;
+      } else { const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 2.2; x = Math.cos(a) * r; z = Math.sin(a) * r; }
       if (walkable(x, z)) return new V3(x, 0, z);
     }
-    return new V3(0.3, 0, 1.6);
+    return s.current.pos.clone();
   };
 
-  useFrame(({ clock, camera, pointer }, dt) => {
+  useFrame(({ clock }, dt) => {
     dt = Math.min(dt, 0.05);
     const st = s.current, t = clock.elapsedTime;
     if (!st.init) { if (!walkable(st.pos.x, st.pos.z)) st.pos.copy(pick()); st.target.copy(st.pos); st.init = true; }
     if (targetRef.current) { st.target.set(targetRef.current.x, 0, targetRef.current.z); targetRef.current = null; st.idle = 0; }
     const to = st.target.clone().sub(st.pos); to.y = 0;
-    const dist = to.length(), moving = dist > 0.04 && st.h <= 0;
+    const dist = to.length(), moving = dist > 0.03;
+    const night = mood.night > 0.6;
+    // ghost crabs move in bursts: accelerate hard, stop dead
+    st.speed = moving ? Math.min(2.4, st.speed + dt * 9) : 0;
     if (moving) {
-      const next = st.pos.clone().addScaledVector(to.normalize(), Math.min(dist, 1.0 * dt));
-      if (walkable(next.x, next.z)) st.pos.copy(next); else st.target.copy(st.pos); // never walk off the beach
+      const next = st.pos.clone().addScaledVector(to.normalize(), Math.min(dist, st.speed * dt));
+      if (walkable(next.x, next.z)) st.pos.copy(next); else st.target.copy(st.pos);
       let yaw = Math.atan2(-to.z, to.x);
       if (Math.cos(yaw) < 0) yaw += Math.PI;
-      let d = yaw - st.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); st.yaw += d * Math.min(1, dt * 5);
-      st.walk = Math.min(1, st.walk + dt * 4);
+      let d = yaw - st.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); st.yaw += d * Math.min(1, dt * 10);
     } else {
-      st.walk = Math.max(0, st.walk - dt * 4);
-      st.yaw *= 1 - Math.min(1, dt * 1.5); // settle facing the viewer
       st.idle += dt;
-      if (mood.night < 0.6 && st.idle > 3 + Math.random() * 3) {
-        st.idle = 0;
-        const r = Math.random();
-        if (r < 0.2) st.wave = 1.6; else if (r < 0.4) st.snap = 0.8; else st.target.copy(pick());
-      }
+      if (!night && st.idle > 1.5 + Math.random() * 4) { st.idle = 0; st.target.copy(pick()); }
     }
-    // jump / landing squash
-    if (st.h > 0 || st.vy > 0) { st.vy -= 11 * dt; st.h = Math.max(0, st.h + st.vy * dt); if (st.h === 0) { st.vy = 0; st.land = 1; } }
-    st.land = Math.max(0, st.land - dt * 4);
-    st.snap = Math.max(0, st.snap - dt);
-    st.wave = Math.max(0, st.wave - dt);
-    st.blink -= dt; if (st.blink < -0.14) st.blink = 2 + Math.random() * 3.5;
-    st.phase += dt * 12 * st.walk;
+    st.phase += dt * 26 * Math.min(1, st.speed / 1.2);
+    // eyes fold down into their grooves at night
+    st.eyeFold += ((night ? 1 : 0) - st.eyeFold) * Math.min(1, dt * 2);
 
-    // stand on the terrain: average height under the body, tilt to the slope normal
-    const { x, z } = st.pos, e = 0.3;
+    const { x, z } = st.pos, e = 0.25;
     const hx0 = islandHeight(x - e, z), hx1 = islandHeight(x + e, z), hz0 = islandHeight(x, z - e), hz1 = islandHeight(x, z + e);
     const ground = (islandHeight(x, z) * 2 + hx0 + hx1 + hz0 + hz1) / 6;
     tilt.set(-(hx1 - hx0) / (2 * e), 1, -(hz1 - hz0) / (2 * e)).normalize();
@@ -123,96 +162,49 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
       qTilt.setFromUnitVectors(UP, tilt); qYaw.setFromAxisAngle(UP, st.yaw);
       root.current.quaternion.copy(qTilt).multiply(qYaw);
     }
-    if (torso.current) {
-      const step = Math.pow(Math.abs(Math.sin(st.phase)), 2) * st.walk;
-      const breathe = Math.sin(t * 2.2) * 0.015;
-      const stretch = st.h > 0 ? Math.min(0.18, st.vy * 0.05 + 0.08) : -st.land * 0.22;
-      const sy = 1 + breathe - step * 0.05 + stretch;
-      torso.current.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-      torso.current.position.y = 0.29 + st.h + step * 0.03;
-      torso.current.rotation.z = Math.sin(st.phase) * 0.06 * st.walk;
+    const run = Math.min(1, st.speed / 1.2);
+    if (body.current) {
+      body.current.position.y = 0.17 + Math.abs(Math.sin(st.phase)) * 0.008 * run - st.eyeFold * 0.04;
+      body.current.rotation.z = Math.sin(st.phase) * 0.02 * run;
+      body.current.rotation.x = Math.sin(t * 0.7) * 0.01;
     }
     legs.current.forEach((l, i) => {
       if (!l) return;
-      const side = i < 3 ? -1 : 1, k = i % 3, ph = st.phase + ((k + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-      l.rotation.y = Math.sin(ph) * 0.35 * st.walk;
-      l.rotation.z = side * (Math.max(0, Math.cos(ph)) * 0.35 * st.walk + (st.h > 0 ? 0.4 : 0));
+      const side = i < 4 ? -1 : 1, k = i % 4, ph = st.phase + ((k + (side > 0 ? 1 : 0)) % 2) * Math.PI + k * 0.4;
+      l.rotation.y = Math.sin(ph) * 0.22 * run;
+      l.rotation.z = side * (Math.max(0, Math.cos(ph)) * 0.18 * run + st.eyeFold * 0.15);
     });
-    const snapAmt = st.snap > 0 ? Math.abs(Math.sin(st.snap * 18)) : 0;
-    pincers.current.forEach((p) => { if (p) p.rotation.x = -0.1 - snapAmt * 0.55; });
-    arms.current.forEach((a, i) => {
-      if (!a) return;
-      const side = i === 0 ? -1 : 1;
-      const w = side > 0 ? THREE.MathUtils.smoothstep(st.wave, 0, 0.3) * (st.wave > 0 ? 1 : 0) : 0;
-      a.rotation.z = side * (w * (1.1 + Math.sin(t * 12) * 0.3)) + Math.sin(st.phase + side) * 0.08 * st.walk;
-      a.rotation.x = -w * 0.4 + (st.h > 0 ? -0.5 : 0);
-    });
-    const blink = st.blink < 0 || mood.night > 0.6 ? 0.12 : 1; // eyes closed while sleeping at night
-    eyes.current.forEach((e) => { if (e) e.scale.y = THREE.MathUtils.lerp(e.scale.y, blink, Math.min(1, dt * 30)); });
-    look.copy(camera.position).add(new V3(pointer.x * 3, pointer.y * 2, 0));
-    pupils.current.forEach((p) => { if (p) p.lookAt(look); });
+    eyes.current.forEach((g, i) => { if (g) g.rotation.x = st.eyeFold * 1.2 + Math.sin(t * 0.5 + i) * 0.03; });
   });
 
   return (
-    <group ref={root}>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.015} scale={[1.6, 1.25, 1]}>
+    <group ref={root} scale={SCALE}>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.01} scale={[1.7, 1.4, 1]}>
         <planeGeometry /><meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
       </mesh>
-      <group ref={torso}
-        onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-          e.stopPropagation();
-          const st = s.current; if (st.h <= 0) { st.vy = 3.4; st.h = 0.001; } st.snap = 1;
-          say(LINES[Math.floor(Math.random() * LINES.length)]);
-        }}
+      <group ref={body}
+        onPointerDown={(ev: ThreeEvent<PointerEvent>) => { ev.stopPropagation(); const st = s.current; st.target.copy(pick(st.pos, ev.point)); st.idle = 0; }}
         onPointerOver={() => (document.body.style.cursor = "pointer")} onPointerOut={() => (document.body.style.cursor = "")}>
-        <mesh geometry={body} castShadow>
-          <meshPhysicalMaterial vertexColors roughness={0.5} clearcoat={0.35} clearcoatRoughness={0.4} sheen={0.6} sheenColor="#ffc7a8" sheenRoughness={0.5} />
+        <mesh geometry={shell} castShadow receiveShadow>
+          <meshPhysicalMaterial vertexColors roughness={0.55} clearcoat={0.3} clearcoatRoughness={0.5} />
         </mesh>
-        {/* face */}
-        <mesh position={[0, 0.06, 0.385]} rotation={[0.15, 0, Math.PI]}><torusGeometry args={[0.055, 0.013, 10, 24, Math.PI]} /><meshStandardMaterial color={C.dark} roughness={0.6} /></mesh>
-        {[-1, 1].map((x) => (
-          <mesh key={x} position={[x * 0.17, 0.1, 0.34]} scale={[1, 0.6, 0.4]}><sphereGeometry args={[0.05, 16, 12]} /><meshStandardMaterial color="#ff97a0" transparent opacity={0.6} roughness={0.8} /></mesh>
-        ))}
-        {/* eyes on short stalks */}
-        {[-1, 1].map((x, i) => (
-          <group key={x}>
-            <Limb a={[x * 0.1, 0.22, 0.2]} b={[x * 0.13, 0.36, 0.22]} r={0.04} color={C.shell} />
-            <group position={[x * 0.135, 0.44, 0.23]}>
-              <group ref={(g) => { if (g) eyes.current[i] = g; }}>
-                <mesh castShadow><sphereGeometry args={[0.115, 32, 24]} /><meshPhysicalMaterial color="#ffffff" roughness={0.15} clearcoat={1} /></mesh>
-                <group ref={(g) => { if (g) pupils.current[i] = g; }}>
-                  <mesh position-z={0.072}><sphereGeometry args={[0.062, 24, 18]} /><meshPhysicalMaterial color="#1c120e" roughness={0.1} clearcoat={1} /></mesh>
-                  <mesh position={[0.022, 0.026, 0.125]}><sphereGeometry args={[0.016, 12, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
-                </group>
-              </group>
-            </group>
+        {/* mouthparts */}
+        <mesh position={[0, -0.035, 0.27]} scale={[1.3, 0.5, 0.35]}><sphereGeometry args={[0.06, 16, 10]} /><meshStandardMaterial color="#b9a27a" roughness={0.7} /></mesh>
+        {/* club-shaped eyes on tall stalks (ghost crab) */}
+        {[-1, 1].map((sx, i) => (
+          <group key={sx} ref={(g) => { if (g) eyes.current[i] = g; }} position={[sx * 0.12, 0.07, 0.27]}>
+            <Seg a={[0, 0, 0]} b={[sx * 0.02, 0.15, 0.02]} r0={0.016} r1={0.014} color="#c4b18a" />
+            <mesh position={[sx * 0.022, 0.19, 0.025]} castShadow><capsuleGeometry args={[0.024, 0.06, 6, 14]} /><meshPhysicalMaterial color="#231d18" roughness={0.18} clearcoat={1} clearcoatRoughness={0.1} /></mesh>
+            <mesh position={[sx * 0.022, 0.255, 0.025]}><coneGeometry args={[0.006, 0.05, 6]} /><meshStandardMaterial color="#3a3028" /></mesh>
           </group>
         ))}
-        {/* arms + mitten claws */}
-        {[-1, 1].map((x, i) => (
-          <group key={x} ref={(g) => { if (g) arms.current[i] = g; }} position={[x * 0.36, 0.02, 0.14]}>
-            <Limb a={[0, 0, 0]} b={[x * 0.16, 0.1, 0.22]} r={0.055} color={C.shell} />
-            <group position={[x * 0.21, 0.15, 0.33]} rotation-y={-x * 0.25}>
-              <mesh scale={[0.95, 0.85, 1.1]} castShadow><sphereGeometry args={[0.16, 32, 24]} /><Soft color={C.claw} /></mesh>
-              <mesh position={[0, -0.045, 0.16]} rotation-x={Math.PI / 2 - 0.1} castShadow><capsuleGeometry args={[0.055, 0.1, 8, 16]} /><Soft color={C.claw} /></mesh>
-              <group ref={(g) => { if (g) pincers.current[i] = g; }} position={[0, 0.05, 0.06]}>
-                <mesh position={[0, 0.01, 0.12]} rotation-x={Math.PI / 2 + 0.1} castShadow><capsuleGeometry args={[0.05, 0.11, 8, 16]} /><Soft color={C.claw} /></mesh>
-              </group>
-            </group>
-          </group>
-        ))}
-        {/* legs */}
-        {[-1, 1].flatMap((side) => [0.1, -0.06, -0.21].map((z, k) => (
-          <group key={`${side}${k}`} ref={(g) => { if (g) legs.current[(side < 0 ? 0 : 3) + k] = g; }} position={[side * 0.4, -0.04, z]}>
-            <Limb a={[0, 0, 0]} b={[side * 0.2, 0.08, z * 0.2]} r={0.045} color={C.leg} />
-            <Limb a={[side * 0.2, 0.08, z * 0.2]} b={[side * 0.32, -0.26, z * 0.35]} r={0.036} color={C.leg} />
+        <Claw side={-1} big />
+        <Claw side={1} big={false} />
+        {[-1, 1].flatMap((side) => [0.12, 0.02, -0.08, -0.18].map((z, k) => (
+          <group key={`${side}${k}`} ref={(g) => { if (g) legs.current[(side < 0 ? 0 : 4) + k] = g; }} position={[side * 0.33, -0.01, z]}>
+            <Leg side={side} z={z} k={k} />
           </group>
         )))}
-        {bubble && (
-          <Html position={[0, 0.95, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
-            <div className="crab3d-bubble">{bubble}</div>
-          </Html>
-        )}
       </group>
     </group>
   );

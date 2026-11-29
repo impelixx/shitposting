@@ -70,13 +70,37 @@ export function Clouds() {
 }
 
 /* ── Terrain ─────────────────────────────────────── */
-function grainTexture() {
-  const c = document.createElement("canvas"); c.width = c.height = 256;
-  const g = c.getContext("2d")!, img = g.createImageData(256, 256);
-  for (let i = 0; i < img.data.length; i += 4) { const v = 140 + Math.random() * 115; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+/** Normal map for sand: wind ripples + fine grain, generated once on a canvas. */
+function sandNormalTexture() {
+  const N = 512, hgt = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / N, v = j / N;
+    const ripple = Math.sin((u * 0.92 + v * 0.38) * Math.PI * 2 * 9 + noise2(u * 6, v * 6) * 2.2) * 0.5 + 0.5;
+    hgt[j * N + i] = Math.pow(ripple, 1.6) * 0.6 + Math.random() * 0.4;
+  }
+  const c = document.createElement("canvas"); c.width = c.height = N;
+  const g = c.getContext("2d")!, img = g.createImageData(N, N), k = 2.2;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const hL = hgt[j * N + ((i - 1 + N) % N)], hR = hgt[j * N + ((i + 1) % N)], hD = hgt[((j - 1 + N) % N) * N + i], hU = hgt[((j + 1) % N) * N + i];
+    let nx = (hL - hR) * k, ny = (hD - hU) * k; const nz = 1, l = Math.hypot(nx, ny, nz); nx /= l; ny /= l;
+    const o = (j * N + i) * 4;
+    img.data[o] = (nx * 0.5 + 0.5) * 255; img.data[o + 1] = (ny * 0.5 + 0.5) * 255; img.data[o + 2] = (nz / l * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+  }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(22, 22); t.anisotropy = 8; return t;
 }
+
+/** Sand material: wet sand near the waterline is darker and glossy (low roughness reflects the sky). */
+function sandMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, normalMap: sandNormalTexture(), normalScale: new THREE.Vector2(0.55, 0.55) });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = "varying float vWY;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vWY = (modelMatrix * vec4(transformed, 1.)).y;");
+    sh.fragmentShader = "varying float vWY;\n" + sh.fragmentShader.replace("#include <roughnessmap_fragment>",
+      "#include <roughnessmap_fragment>\n roughnessFactor = mix(0.28, roughnessFactor, smoothstep(0.0, 0.16, vWY));");
+  };
+  return m;
+}
+
 export function heightTexture() {
   const N = 256, data = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -88,15 +112,15 @@ export function heightTexture() {
 }
 
 export function Terrain({ onGround }: { onGround: (p: THREE.Vector3) => void }) {
-  const { geo, bump } = useMemo(() => {
+  const { geo, mat } = useMemo(() => {
     const g = new THREE.PlaneGeometry(18, 18, 260, 260); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position, cols = new Float32Array(p.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
-    const dry = new THREE.Color("#f2dfb4"), wet = new THREE.Color("#cdb184"), under = new THREE.Color("#e9e2bd"), grass = new THREE.Color("#7fbf4d");
+    const dry = new THREE.Color("#e8d4ab"), wet = new THREE.Color("#a68f68"), under = new THREE.Color("#d9d3b4"), grass = new THREE.Color("#8d9a5a");
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), h = Math.max(-1.7, islandHeight(x, z));
       p.setY(i, h);
       const n = noise2(x * 3.1, z * 3.1) * 0.5 + noise2(x * 9, z * 9) * 0.25;
-      c.copy(dry).multiplyScalar(0.95 + n * 0.06);
+      c.copy(dry).multiplyScalar(0.93 + n * 0.1);
       c.lerp(wet, THREE.MathUtils.smoothstep(-h, -0.16, -0.01));
       if (h < -0.05) c.lerp(under, THREE.MathUtils.smoothstep(-h, 0.05, 0.6));
       const gm = grassMask(x, z, h);
@@ -105,12 +129,12 @@ export function Terrain({ onGround }: { onGround: (p: THREE.Vector3) => void }) 
     }
     g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
     g.computeVertexNormals();
-    return { geo: g, bump: grainTexture() };
+    return { geo: g, mat: sandMaterial() };
   }, []);
   return (
     <>
       <mesh geometry={geo} receiveShadow onPointerDown={(e) => { e.stopPropagation(); if (e.point.y > 0.12) onGround(e.point.clone()); }}>
-        <meshStandardMaterial vertexColors roughness={0.95} bumpMap={bump} bumpScale={0.5} />
+        <primitive object={mat} attach="material" />
       </mesh>
       {/* flat sea floor under the whole ocean, so the island mesh edge never shows through the water */}
       <mesh rotation-x={-Math.PI / 2} position-y={-1.72}>
@@ -128,7 +152,7 @@ export function Ocean() {
     transparent: true,
     uniforms: {
       uTime: { value: 0 }, uHeight: { value: heightTex },
-      uDeep: { value: new THREE.Color("#1a6ea6") }, uMid: { value: new THREE.Color("#1f9fbf") }, uShallow: { value: new THREE.Color("#6fe3d6") }, uFoam: { value: new THREE.Color("#ffffff") },
+      uDeep: { value: new THREE.Color("#0e4a73") }, uMid: { value: new THREE.Color("#18789a") }, uShallow: { value: new THREE.Color("#4cc4b8") }, uFoam: { value: new THREE.Color("#ffffff") },
       uHorizon: { value: DAY.haze.clone() }, uZenith: { value: DAY.mid.clone() }, uLightDir: { value: SUN_DIR.clone() }, uLightCol: { value: DAY.sun.clone() }, uNight: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -203,7 +227,7 @@ export function Lights() {
   const { scene } = useThree();
   const dir = useMemo(() => new THREE.DirectionalLight(), []);
   const hemi = useMemo(() => new THREE.HemisphereLight(), []);
-  const k = useMemo(() => ({ v: new THREE.Vector3(), sunC: new THREE.Color("#fff1da"), moonC: new THREE.Color("#9fb2ff"),
+  const k = useMemo(() => ({ v: new THREE.Vector3(), sunC: new THREE.Color("#fff3e4"), moonC: new THREE.Color("#9fb2ff"),
     sky: new THREE.Color("#cfe9ff"), skyN: new THREE.Color("#3a4a8a"), gr: new THREE.Color("#e9d3a6"), grN: new THREE.Color("#1b2140") }), []);
   useEffect(() => {
     scene.fog = new THREE.Fog(DAY.haze.clone(), 60, 170);
@@ -214,9 +238,9 @@ export function Lights() {
     mood.night += (mood.target - mood.night) * 0.04;
     const n = mood.night;
     dir.position.copy(k.v.copy(SUN_DIR).lerp(MOON_DIR, n).normalize().multiplyScalar(25));
-    mixC(k.sunC, k.moonC, n, dir.color); dir.intensity = 2.6 - 2.05 * n;
-    mixC(k.sky, k.skyN, n, hemi.color); mixC(k.gr, k.grN, n, hemi.groundColor); hemi.intensity = 1 - 0.55 * n;
-    scene.environmentIntensity = 0.7 - 0.55 * n;
+    mixC(k.sunC, k.moonC, n, dir.color); dir.intensity = 3.4 - 2.85 * n;
+    mixC(k.sky, k.skyN, n, hemi.color); mixC(k.gr, k.grN, n, hemi.groundColor); hemi.intensity = 0.6 - 0.2 * n;
+    scene.environmentIntensity = 0.55 - 0.4 * n;
     if (scene.fog) mixC(DAY.haze, NIGHT.haze, n, (scene.fog as THREE.Fog).color);
   }, -5);
   return (<><primitive object={hemi} /><primitive object={dir} /></>);

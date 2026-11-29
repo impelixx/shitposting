@@ -4,7 +4,7 @@
 // startRef: -1 = loader still up, -2 = loader gone → Rig records the intro start time on its next frame.
 import { Environment, Lightformer, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, N8AO, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
@@ -90,7 +90,7 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       <Clouds />
       <Ocean />
       <Terrain onGround={(p) => (target.current = p)} />
-      <Grass count={low ? 5000 : 12000} />
+      <Grass count={low ? 2500 : 5500} />
       {PALMS.map((p, i) => <Palm key={i} {...p} />)}
       <Gulls />
       <Bottles />
@@ -98,10 +98,11 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       <Crab targetRef={target} />
       <Rig tRef={tRef} startRef={startRef} />
       <EffectComposer multisampling={low ? 0 : 4}>
-        <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.3} intensity={0.45} />
-        <Noise opacity={0.045} premultiply />
-        <Vignette offset={0.22} darkness={0.55} />
-        <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+        <N8AO aoRadius={0.6} distanceFalloff={0.5} intensity={low ? 0 : 2.2} quality={low ? "performance" : "medium"} halfRes />
+        <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.3} intensity={0.25} />
+        <Noise opacity={0.025} premultiply />
+        <Vignette offset={0.3} darkness={0.45} />
+        <ToneMapping mode={ToneMappingMode.AGX} />
       </EffectComposer>
     </Canvas>
   );

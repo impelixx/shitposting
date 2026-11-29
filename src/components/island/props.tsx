@@ -4,23 +4,27 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { grassMask, islandHeight, PALMS } from "./world";
+import { grassMask, islandHeight, noise2, PALMS } from "./world";
 
 const V3 = THREE.Vector3;
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 /* ── Palm ────────────────────────────────────────── */
+/** Coconut palm trunk: slender, slightly swollen base, grey-brown with leaf-scar rings. */
 function makeTrunk(h: number, lean: number) {
-  const curve = new THREE.CatmullRomCurve3([new V3(0, -0.1, 0), new V3(lean * 0.08, h * 0.35, 0), new V3(lean * 0.42, h * 0.72, 0), new V3(lean, h, 0)]);
-  const tub = 90, rad = 14, g = new THREE.TubeGeometry(curve, tub, 0.17, rad, false);
-  const p = g.attributes.position, cols = new Float32Array(p.count * 3), c = new V3(), light = srgb(0.62, 0.48, 0.34), dark = srgb(0.36, 0.25, 0.16), tmp = new THREE.Color();
+  const curve = new THREE.CatmullRomCurve3([new V3(0, -0.15, 0), new V3(lean * 0.06, h * 0.35, 0), new V3(lean * 0.4, h * 0.72, 0), new V3(lean, h, 0)]);
+  const tub = 140, rad = 18, g = new THREE.TubeGeometry(curve, tub, 0.13, rad, false);
+  const p = g.attributes.position, cols = new Float32Array(p.count * 3), c = new V3(), tmp = new THREE.Color();
+  const bark = new THREE.Color("#8d8170"), scar = new THREE.Color("#5f5446"), fiber = new THREE.Color("#7a5f43");
   for (let i = 0; i < p.count; i++) {
-    const u = Math.floor(i / (rad + 1)) / tub;
+    const u = Math.floor(i / (rad + 1)) / tub, a = (i % (rad + 1)) / rad;
     curve.getPointAt(u, c);
-    const ring = Math.pow(Math.abs(Math.sin(u * h * 8.5)), 4);
-    const s = (1.3 - 0.5 * u) * (1 + 0.13 * ring);
+    const ring = Math.pow(Math.abs(Math.sin(u * h * 11)), 10); // narrow leaf scars
+    const base = 1 + 0.55 * Math.pow(1 - Math.min(1, u * 6), 2); // swollen bole
+    const s = base * (1.08 - 0.3 * u) * (1 - 0.06 * ring) * (1 + 0.025 * noise2(a * 9, u * 40));
     p.setXYZ(i, c.x + (p.getX(i) - c.x) * s, c.y + (p.getY(i) - c.y) * s, c.z + (p.getZ(i) - c.z) * s);
-    tmp.copy(dark).lerp(light, ring * 0.8 + Math.random() * 0.08);
+    tmp.copy(bark).multiplyScalar(0.9 + noise2(a * 14, u * 70) * 0.12).lerp(scar, ring * 0.8);
+    if (u > 0.93) tmp.lerp(fiber, (u - 0.93) / 0.07); // fibrous crown shaft
     cols.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
@@ -28,26 +32,38 @@ function makeTrunk(h: number, lean: number) {
   return { geo: g, top: curve.getPointAt(1) };
 }
 
-/** One palm frond as a folded, notched ribbon (reads as a stylized leaf, not a comb). */
-function makeFrond(L: number) {
-  const steps = 48, pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const rib = (t: number) => new V3(t * L, L * (0.24 * t - 0.52 * t * t), 0);
-  const ribC = srgb(0.32, 0.5, 0.16), edgeC = srgb(0.44, 0.7, 0.24), tipC = srgb(0.72, 0.8, 0.34), c = new THREE.Color();
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, R = rib(t);
-    const width = L * 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.04)) ** 0.8 * (1 - 0.25 * t);
-    const lobe = t < 0.12 ? 1 : 0.62 + 0.38 * Math.abs(Math.cos(t * Math.PI * 11)); // notches between leaflets
-    for (const side of [-1, 0, 1]) {
-      const w = side === 0 ? 0 : width * lobe;
-      const v = new V3(R.x + Math.abs(side) * w * 0.18, R.y - Math.abs(side) * w * 0.42, side * w); // V-fold + swept back
-      pos.push(v.x, v.y, v.z);
-      c.copy(side === 0 ? ribC : edgeC).lerp(tipC, t * t * 0.8);
-      col.push(c.r, c.g, c.b);
-    }
+/** Pinnate coconut frond: arching rachis with ~70 pairs of long narrow drooping leaflets. */
+function makeFrond(L: number, dead = false) {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const rib = (t: number) => new V3(t * L, L * (0.22 * t - 0.62 * t * t), 0);
+  const green = new THREE.Color(dead ? "#8a6a43" : "#3f6b2a"), light = new THREE.Color(dead ? "#a98a5c" : "#6f9a3c"), tip = new THREE.Color(dead ? "#6e5236" : "#a3a95a"), c = new THREE.Color();
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, cc: THREE.Vector3, d: THREE.Vector3, ca: THREE.Color, cb: THREE.Color) => {
+    const o = pos.length / 3;
+    [a, b, cc, d].forEach((v) => pos.push(v.x, v.y, v.z));
+    [ca, ca, cb, cb].forEach((k) => col.push(k.r, k.g, k.b));
+    idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  };
+  // rachis
+  for (let i = 0; i < 30; i++) {
+    const t0 = i / 30, t1 = (i + 1) / 30, A = rib(t0), B = rib(t1), w0 = 0.03 * (1 - t0) + 0.005, w1 = 0.03 * (1 - t1) + 0.005;
+    quad(A.clone().setZ(-w0), A.clone().setZ(w0), B.clone().setZ(-w1), B.clone().setZ(w1), light, light);
   }
-  for (let i = 0; i < steps; i++) {
-    const a = i * 3, b = (i + 1) * 3;
-    idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+  const pairs = 70;
+  for (let k = 0; k < pairs; k++) {
+    const t = 0.1 + (k / pairs) * 0.88, B = rib(t), dir = rib(Math.min(1, t + 0.01)).sub(B).normalize();
+    const len = L * 0.34 * Math.sin(Math.PI * Math.min(1, (t - 0.05) * 1.1)) ** 0.7 + 0.05;
+    for (const side of [-1, 1]) {
+      const droop = (dead ? 0.9 : 0.45) + Math.random() * 0.15;
+      const out = new V3(0, 0, side).addScaledVector(dir, 0.55).normalize(); // leaflets angle forward
+      const mid = B.clone().addScaledVector(out, len * 0.55).add(new V3(0, -len * droop * 0.35, 0));
+      const end = B.clone().addScaledVector(out, len).add(new V3(0, -len * droop, 0));
+      const w = 0.028 * (dead ? 0.7 : 1);
+      const n = dir.clone().multiplyScalar(w);
+      c.copy(green).lerp(light, Math.random() * 0.5);
+      const ct = c.clone().lerp(tip, 0.5 + t * 0.3);
+      quad(B.clone().sub(n), B.clone().add(n), mid.clone().sub(n), mid.clone().add(n), c, c);
+      quad(mid.clone().sub(n), mid.clone().add(n), end.clone().sub(n.clone().multiplyScalar(0.2)), end.clone().add(n.clone().multiplyScalar(0.2)), c, ct);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -61,29 +77,33 @@ export function Palm({ x, z, h, lean, rot, seed }: (typeof PALMS)[number]) {
   const g = useRef<THREE.Group>(null);
   const fronds = useRef<THREE.Group[]>([]);
   const { geo, top } = useMemo(() => makeTrunk(h, lean), [h, lean]);
-  const frond = useMemo(() => makeFrond(2.6), []);
-  const defs = useMemo(() => Array.from({ length: 13 }, (_, i) => ({ ry: (i / 13) * Math.PI * 2 + Math.random() * 0.25, tilt: i % 3 === 0 ? 0.55 : i % 2 ? 0.15 : -0.12, s: 0.75 + Math.random() * 0.4 })), []);
+  const frond = useMemo(() => makeFrond(2.8), []);
+  const deadFrond = useMemo(() => makeFrond(1.7, true), []);
+  const defs = useMemo(() => Array.from({ length: 18 }, (_, i) => {
+    const dead = i >= 16; // a couple of old brown fronds hang down
+    return { ry: (i / 16) * Math.PI * 2 + Math.random() * 0.3, tilt: dead ? -1.15 - Math.random() * 0.2 : i % 3 === 0 ? 0.65 : i % 3 === 1 ? 0.25 : -0.15, s: 0.8 + Math.random() * 0.35, dead };
+  }), []);
   const y = islandHeight(x, z);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    if (g.current) g.current.rotation.z = Math.sin(t * 0.6 + seed) * 0.018;
-    fronds.current.forEach((f, i) => { if (f) f.rotation.z = defs[i].tilt + Math.sin(t * 1.7 + i * 0.8 + seed) * 0.05 + Math.sin(t * 3.1 + i) * 0.015; });
+    if (g.current) g.current.rotation.z = Math.sin(t * 0.5 + seed) * 0.012;
+    fronds.current.forEach((f, i) => { if (f) f.rotation.z = defs[i].tilt + Math.sin(t * 1.4 + i * 0.8 + seed) * 0.035 + Math.sin(t * 2.9 + i) * 0.01; });
   });
   return (
     <group position={[x, y, z]} rotation-y={rot}>
       <group ref={g}>
-        <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.95} /></mesh>
+        <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.97} /></mesh>
         <group position={top}>
           {defs.map((d, i) => (
             <group key={i} rotation-y={d.ry}>
               <group ref={(m) => { if (m) fronds.current[i] = m; }} scale={d.s}>
-                <mesh geometry={frond} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.6} /></mesh>
+                <mesh geometry={d.dead ? deadFrond : frond} castShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.7} /></mesh>
               </group>
             </group>
           ))}
-          {[0, 1.6, 3.2, 4.6].map((a, i) => (
-            <mesh key={a} position={[Math.cos(a) * 0.17, -0.16 - (i % 2) * 0.06, Math.sin(a) * 0.17]} castShadow>
-              <sphereGeometry args={[0.12, 16, 12]} /><meshStandardMaterial color={i % 2 ? "#5a3a20" : "#6b7a2c"} roughness={0.6} />
+          {[0, 1.3, 2.6, 3.9, 5.2].map((a, i) => (
+            <mesh key={a} position={[Math.cos(a) * 0.16, -0.2 - (i % 2) * 0.08, Math.sin(a) * 0.16]} scale={[1, 1.15, 1]} castShadow>
+              <sphereGeometry args={[0.11, 20, 14]} /><meshStandardMaterial color={i % 3 ? "#6d7a35" : "#7a5a36"} roughness={0.55} />
             </mesh>
           ))}
         </group>
@@ -97,24 +117,24 @@ export function Grass({ count = 6000 }: { count?: number }) {
   const time = useMemo(() => ({ value: 0 }), []);
   const { geo, mat, items } = useMemo(() => {
     // one tuft = 3 tapered blades fanned out
-    const H = 0.18, blades: THREE.BufferGeometry[] = [];
-    for (let k = 0; k < 3; k++) {
-      const b = new THREE.PlaneGeometry(0.05, H, 1, 3); b.translate(0, H / 2, 0);
+    const H = 0.32, blades: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 7; k++) {
+      const b = new THREE.PlaneGeometry(0.022, H, 1, 4); b.translate(0, H / 2, 0);
       const bp = b.attributes.position;
-      for (let i = 0; i < bp.count; i++) { const t = bp.getY(i) / H; bp.setX(i, bp.getX(i) * (1 - t * 0.9)); bp.setZ(i, t * t * 0.05); }
-      b.rotateZ((k - 1) * 0.35); b.rotateY(k * 2.1);
+      for (let i = 0; i < bp.count; i++) { const t = bp.getY(i) / H; bp.setX(i, bp.getX(i) * (1 - t * 0.95)); bp.setZ(i, t * t * 0.12); }
+      b.rotateZ((k - 3) * 0.16 + (Math.random() - 0.5) * 0.2); b.rotateY(k * 0.9 + Math.random());
       blades.push(b);
     }
     const g = mergeGeometries(blades);
     const p = g.attributes.position, cols = new Float32Array(p.count * 3), nor = g.attributes.normal, c = new THREE.Color();
-    const lo = new THREE.Color("#5f9c38"), hi = new THREE.Color("#a7d65f");
+    const lo = new THREE.Color("#6b7a3a"), hi = new THREE.Color("#cfc58e"); // dry dune grass, sun-bleached tips
     for (let i = 0; i < p.count; i++) { c.copy(lo).lerp(hi, Math.min(1, p.getY(i) / H)); cols.set([c.r, c.g, c.b], i * 3); nor.setXYZ(i, 0, 1, 0); }
     g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = time;
       sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec3 ip = instanceMatrix[3].xyz; float bend = pow(clamp(position.y / .18, 0., 1.), 2.);
+        vec3 ip = instanceMatrix[3].xyz; float bend = pow(clamp(position.y / .32, 0., 1.), 2.);
         float gust = sin(uTime * 1.4 + ip.x * .9 + ip.z * .5) + .4 * sin(uTime * 2.7 + ip.z * 1.7);
         transformed.x += gust * .03 * bend; transformed.z += cos(uTime * 1.1 + ip.x) * .015 * bend;`);
     };
@@ -127,7 +147,7 @@ export function Grass({ count = 6000 }: { count?: number }) {
       o.position.set(x, h - 0.01, z); o.rotation.set(0, Math.random() * Math.PI * 2, 0);
       const sc = (0.55 + Math.random() * 0.5) * (0.35 + 0.65 * mask); // shorter towards the edge of the patch
       o.scale.set(sc, sc * (0.8 + Math.random() * 0.4), sc); o.updateMatrix();
-      list.push({ m: o.matrix.clone(), c: new THREE.Color().setHSL(0.24 + Math.random() * 0.04, 0.5, 0.82 + Math.random() * 0.25) });
+      list.push({ m: o.matrix.clone(), c: new THREE.Color().setHSL(0.12 + Math.random() * 0.08, 0.25, 0.75 + Math.random() * 0.3) });
     }
     return { geo: g, mat: m, items: list };
   }, [count, time]);

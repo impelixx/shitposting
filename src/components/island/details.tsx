@@ -10,15 +10,16 @@ const ground = (x: number, z: number) => islandHeight(x, z);
 
 /* ── rocks: noise-displaced spheres, darker where wet ── */
 function rockGeometry(seed: number) {
-  const g = new THREE.IcosahedronGeometry(1, 4);
+  const g = new THREE.IcosahedronGeometry(1, 6);
   const p = g.attributes.position, cols = new Float32Array(p.count * 3), v = new V3(), c = new THREE.Color();
-  const top = new THREE.Color("#b7aa98"), wet = new THREE.Color("#6f665c");
+  const top = new THREE.Color("#968c7e"), wet = new THREE.Color("#4a443d"), lichen = new THREE.Color("#a8a27a");
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const n = fbm(v.x * 1.6 + seed, v.z * 1.6 + v.y + seed * 2, 4);
-    v.multiplyScalar(1 + n * 0.28).multiply(new V3(1.25, 0.72, 1));
+    const n = fbm(v.x * 1.6 + seed, v.z * 1.6 + v.y + seed * 2, 5), fine = fbm(v.x * 9 + seed, v.y * 9 - v.z * 5, 3);
+    v.multiplyScalar(1 + n * 0.3 + fine * 0.04).multiply(new V3(1.25, 0.72, 1));
     p.setXYZ(i, v.x, v.y, v.z);
-    c.copy(wet).lerp(top, THREE.MathUtils.smoothstep(v.y, -0.3, 0.35)).multiplyScalar(0.92 + n * 0.25);
+    c.copy(wet).lerp(top, THREE.MathUtils.smoothstep(v.y, -0.3, 0.35)).multiplyScalar(0.85 + fine * 0.35);
+    if (v.y > 0.2 && fine > 0.15) c.lerp(lichen, 0.35);
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
@@ -31,7 +32,7 @@ function Rocks() {
     <>
       {PROPS.rocks.map((r, i) => (
         <mesh key={i} geometry={geos[i]} position={[r.x, ground(r.x, r.z) + r.s * 0.25, r.z]} scale={r.s} rotation-y={i * 1.3} castShadow receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.75} />
+          <meshStandardMaterial vertexColors roughness={0.88} />
         </mesh>
       ))}
     </>
@@ -52,12 +53,12 @@ function starGeometry() {
 }
 function Starfish() {
   const geo = useMemo(() => starGeometry(), []);
-  const colors = ["#ff8a5c", "#f6a04d", "#ff7a8a"];
+  const colors = ["#c46a3e", "#b8643a", "#cf8552"];
   return (
     <>
       {PROPS.starfish.map((s, i) => (
         <mesh key={i} geometry={geo} position={[s.x, ground(s.x, s.z) + 0.02, s.z]} rotation-y={i * 2.1} scale={0.9 + i * 0.15} castShadow receiveShadow>
-          <meshPhysicalMaterial color={colors[i]} roughness={0.55} sheen={0.6} sheenColor="#ffd2b8" />
+          <meshStandardMaterial color={colors[i]} roughness={0.85} />
         </mesh>
       ))}
     </>
@@ -132,14 +133,14 @@ function Driftwood() {
 function signTexture() {
   const c = document.createElement("canvas"); c.width = 512; c.height = 200;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#b07a4a"; g.fillRect(0, 0, 512, 200);
+  g.fillStyle = "#9b8468"; g.fillRect(0, 0, 512, 200);
   for (let i = 0; i < 36; i++) { // wood grain
     g.strokeStyle = `rgba(${90 + Math.random() * 30},${55 + Math.random() * 20},30,${0.15 + Math.random() * 0.2})`;
     g.lineWidth = 1 + Math.random() * 2;
     g.beginPath(); const y = Math.random() * 200; g.moveTo(0, y);
     g.bezierCurveTo(170, y + Math.random() * 12 - 6, 340, y + Math.random() * 12 - 6, 512, y + Math.random() * 8 - 4); g.stroke();
   }
-  g.fillStyle = "#3e2514"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(38,28,20,.82)"; g.textAlign = "center"; g.textBaseline = "middle";
   g.font = "600 74px Fraunces, Georgia, serif"; g.fillText("impelix", 256, 86);
   g.font = "500 34px 'JetBrains Mono', Menlo, monospace"; g.fillText("blog ↓", 256, 152);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
@@ -154,15 +155,15 @@ function Sign() {
     if (bulb.current) bulb.current.emissiveIntensity = on * 4 * f;
   });
   const { x, z } = PROPS.sign;
-  const wood = <meshStandardMaterial color="#9a6a40" roughness={0.9} />;
+  const wood = <meshStandardMaterial color="#86715a" roughness={0.95} />;
   return (
     <group position={[x, ground(x, z), z]} rotation={[0, 0.12, -0.04]} scale={1.4}>
       <mesh position-y={0.5} castShadow><cylinderGeometry args={[0.045, 0.055, 1.0, 10]} />{wood}</mesh>
       <mesh position={[0, 0.88, 0.05]} castShadow>
         <boxGeometry args={[0.95, 0.37, 0.05]} />
-        {[0, 1, 2, 3].map((i) => <meshStandardMaterial key={i} attach={`material-${i}`} color="#9a6a40" roughness={0.9} />)}
+        {[0, 1, 2, 3].map((i) => <meshStandardMaterial key={i} attach={`material-${i}`} color="#86715a" roughness={0.95} />)}
         <meshStandardMaterial attach="material-4" map={tex} roughness={0.85} />
-        <meshStandardMaterial attach="material-5" color="#9a6a40" roughness={0.9} />
+        <meshStandardMaterial attach="material-5" color="#86715a" roughness={0.95} />
       </mesh>
       {/* lantern hanging off the post */}
       <mesh position={[0.5, 1.18, 0.05]}><sphereGeometry args={[0.06, 16, 12]} /><meshStandardMaterial ref={bulb} color="#ffe2a8" emissive="#ffb347" emissiveIntensity={0} /></mesh>
@@ -180,7 +181,7 @@ function Hammock() {
     A.addScaledVector(dir, 0.2); B.addScaledVector(dir, -0.2);
     const side = new V3().crossVectors(dir, new V3(0, 1, 0)).normalize();
     const U = 28, Vn = 10, pos: number[] = [], col: number[] = [], idx: number[] = [];
-    const stripes = [new THREE.Color("#fff3e0"), new THREE.Color("#e4744a"), new THREE.Color("#fff3e0"), new THREE.Color("#f2b84b")];
+    const stripes = [new THREE.Color("#e6dfcf"), new THREE.Color("#ddd5c3"), new THREE.Color("#e9e3d5"), new THREE.Color("#d6ccb8")]; // weathered canvas
     for (let i = 0; i <= U; i++) for (let j = 0; j <= Vn; j++) {
       const u = i / U, v = (j / Vn) * 2 - 1, belly = Math.sin(Math.PI * u);
       const P = A.clone().lerp(B, u)

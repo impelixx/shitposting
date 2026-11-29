@@ -55,8 +55,8 @@ export const PALMS = [
 ];
 /* ── daylight (single mood, no night) ─────────────── */
 export const DAY = {
-  horizon: new THREE.Color("#dcefff"), mid: new THREE.Color("#9fd0f2"), zenith: new THREE.Color("#4f98dc"),
-  sun: new THREE.Color("#fff2d6"), haze: new THREE.Color("#e6f3fb"),
+  horizon: new THREE.Color("#d9e7ef"), mid: new THREE.Color("#93bfe3"), zenith: new THREE.Color("#3f7cc8"),
+  sun: new THREE.Color("#fff4e2"), haze: new THREE.Color("#dde8ee"),
 };
 export const NIGHT = {
   horizon: new THREE.Color("#2b3160"), mid: new THREE.Color("#1a1f45"), zenith: new THREE.Color("#0a0d24"),
