@@ -3,6 +3,7 @@ import { render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Callout from "../../components/Callout.astro";
 import Cover from "../../components/Cover.astro";
+import ReadingProgress from "../../components/ReadingProgress.astro";
 import Tags from "../../components/Tags.astro";
 import { fmtLong, getPosts, readingTime } from "../../lib/posts";
 
@@ -18,11 +19,12 @@ const giscus = {
   category: import.meta.env.PUBLIC_GISCUS_CATEGORY, categoryId: import.meta.env.PUBLIC_GISCUS_CATEGORY_ID,
 };
 ---
-<Base title={post.data.title} description={post.data.description} current="blog">
+<Base title={post.data.title} description={post.data.description} current="blog" og={post.id}>
+  <ReadingProgress />
   <header class="article-head">
-    <Cover post={post} height={300} />
+    <Cover post={post} height={300} eager />
     <Tags tags={post.data.tags} />
-    <h1 class="article-title">{post.data.title}</h1>
+    <h1 class="article-title" style={`view-transition-name:title-${post.id.replace(/[^a-z0-9-]/gi, "")}`}>{post.data.title}</h1>
     <p class="article-lead">{post.data.description}</p>
     <div class="article-meta">
       <time datetime={post.data.date.toISOString()}>{fmtLong(post.data.date)}</time>

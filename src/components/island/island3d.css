@@ -7,9 +7,9 @@
 .i3d-title { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; pointer-events: none; color: var(--fg);
   transform: translateY(calc(var(--rise) * -30vh)); }
 .i3d-title h1 { font-family: var(--font-serif); font-weight: 600; font-size: clamp(44px, 8vw, 108px); letter-spacing: -0.035em; line-height: 1; margin: 0;
-  text-shadow: 0 2px 40px oklch(0.98 0.02 80 / .7); }
-.i3d-title p { margin: 10px 0 0; font-size: 15px; opacity: .8; }
-.i3d-hint { display: inline-block; margin-top: 16px; font: 11px var(--font-mono); opacity: .6; pointer-events: auto; }
+  text-shadow: 0 2px 40px color-mix(in oklch, var(--bg) 70%, transparent); }
+.i3d-title p { margin: 10px 0 0; font-size: 15px; color: color-mix(in oklch, var(--fg) 80%, transparent); }
+.i3d-hint { display: inline-block; margin-top: 16px; font: 11px var(--font-mono); color: color-mix(in oklch, var(--fg) 60%, transparent); pointer-events: auto; }
 
 /* cinematic letterbox during the fly-in; title is revealed when the shot lands */
 .i3d-bars i { position: absolute; left: 0; right: 0; height: 11vh; background: #0b0a09; z-index: 5; transition: transform 1.2s cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
@@ -17,8 +17,8 @@
 .i3d-bars i:last-child { bottom: 0; }
 [data-shot="done"] .i3d-bars i:first-child { transform: translateY(-100%); }
 [data-shot="done"] .i3d-bars i:last-child { transform: translateY(100%); }
-.i3d-title > * { opacity: 0; transform: translateY(18px); transition: opacity 1.1s ease, transform 1.1s cubic-bezier(.2, .8, .2, 1); }
-[data-shot="done"] .i3d-title > * { opacity: 1; transform: none; }
+[data-shot] .i3d-title > * { opacity: 0; transform: translateY(18px); transition: opacity 1.1s ease, transform 1.1s cubic-bezier(.2, .8, .2, 1); }
+html[data-shot="done"] .i3d-title > * { opacity: 1; transform: none; }
 [data-shot="done"] .i3d-title > :nth-child(2) { transition-delay: .25s; }
 [data-shot="done"] .i3d-title > :nth-child(3) { transition-delay: .5s; }
 

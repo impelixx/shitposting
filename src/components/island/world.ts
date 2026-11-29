@@ -58,6 +58,13 @@ export const DAY = {
   horizon: new THREE.Color("#dcefff"), mid: new THREE.Color("#9fd0f2"), zenith: new THREE.Color("#4f98dc"),
   sun: new THREE.Color("#fff2d6"), haze: new THREE.Color("#e6f3fb"),
 };
+export const NIGHT = {
+  horizon: new THREE.Color("#2b3160"), mid: new THREE.Color("#1a1f45"), zenith: new THREE.Color("#0a0d24"),
+  moon: new THREE.Color("#dfe6ff"), haze: new THREE.Color("#262d58"),
+};
+export const MOON_DIR = new THREE.Vector3(-0.45, 0.5, -0.74).normalize();
+/** Shared scene mood: 0 = sunny day, 1 = night. `target` follows the site theme, `night` eases towards it. */
+export const mood = { night: 0, target: 0 };
 export const SUN_DIR = new THREE.Vector3(0.6, 0.72, 0.42).normalize();
 
 /* ── scroll timeline: 0 = cover, 1 = melted into the page ─ */

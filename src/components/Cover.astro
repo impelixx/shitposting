@@ -1,11 +1,15 @@
 ---
+import { Image } from "astro:assets";
+import { coverSvg } from "../lib/cover";
 import type { Post } from "../lib/posts";
-interface Props { post: Post; height: number }
-const { post, height } = Astro.props;
-const { cover, image, tags } = post.data;
-const glyph = { sea: "🌊", sand: "🦀", sunset: "🏝️", paper: "✎", night: "🌙", git: "🌿", palm: "🌴" }[cover];
+interface Props { post: Post; height: number; eager?: boolean }
+const { post, height, eager } = Astro.props;
+const { cover, image, imageAlt, tags } = post.data;
+const vt = `cover-${post.id.replace(/[^a-z0-9-]/gi, "")}`;
 ---
-<div class={`cover cover--${cover}`} style={`height:${height}px`}>
-  {image ? <img src={image} alt="" loading="lazy" /> : <span class="cover-glyph" style={`font-size:${Math.round(height * 0.36)}px`}>{glyph}</span>}
+<div class="cover" style={`height:${height}px; view-transition-name:${vt}`}>
+  {image
+    ? <Image src={image} alt={imageAlt ?? ""} widths={[480, 800, 1200]} sizes="(max-width: 600px) 100vw, 760px" loading={eager ? "eager" : "lazy"} />
+    : <Fragment set:html={coverSvg(post.id, cover)} />}
   {tags[0] && <span class="cover-label">{tags[0]}</span>}
 </div>

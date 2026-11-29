@@ -6,6 +6,7 @@ import { readingTime, type Post } from "../lib/posts";
 interface Props { post: Post; featured?: boolean }
 const { post, featured } = Astro.props;
 const href = `/posts/${post.id}`;
+const vt = `title-${post.id.replace(/[^a-z0-9-]/gi, "")}`;
 ---
 <article class={featured ? "fd-featured" : "fd-card"}>
   <a href={href} aria-label={post.data.title}><Cover post={post} height={featured ? 340 : 160} /></a>
@@ -13,7 +14,7 @@ const href = `/posts/${post.id}`;
   <div class="fd-row">
     <DateBadge date={post.data.date} lg={featured} />
     <div>
-      <a href={href}><h3 class={featured ? "fd-h-lg" : "fd-h"}>{post.data.title}</h3></a>
+      <a href={href}><h3 class={featured ? "fd-h-lg" : "fd-h"} style={`view-transition-name:${vt}`}>{post.data.title}</h3></a>
       <p class={featured ? "fd-ex-lg" : "fd-ex"}>{post.data.description}</p>
       <div class="fd-meta"><span>{readingTime(post.body)} мин чтения</span></div>
     </div>

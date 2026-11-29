@@ -4,13 +4,13 @@
 // startRef: -1 = loader still up, -2 = loader gone → Rig records the intro start time on its next frame.
 import { Environment, Lightformer, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Bloom, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { Crab } from "./crab";
 import { BeachDetails } from "./details";
-import { Clouds, Lights, Ocean, Sky, Terrain } from "./env";
+import { Clouds, Lights, Ocean, Sky, Stars, Terrain } from "./env";
 import { Bottles, Grass, Gulls, Palm } from "./props";
 import { PALMS, rise } from "./world";
 
@@ -86,6 +86,7 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       </Environment>
       <Lights />
       <Sky />
+      <Stars />
       <Clouds />
       <Ocean />
       <Terrain onGround={(p) => (target.current = p)} />
@@ -97,7 +98,6 @@ export default function IslandScene({ tRef, startRef, running, onReady, onDeclin
       <Crab targetRef={target} />
       <Rig tRef={tRef} startRef={startRef} />
       <EffectComposer multisampling={low ? 0 : 4}>
-        <DepthOfField target={[0, 0.6, 0]} focalLength={0.06} bokehScale={low ? 0 : 3.5} />
         <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.3} intensity={0.45} />
         <Noise opacity={0.045} premultiply />
         <Vignette offset={0.22} darkness={0.55} />

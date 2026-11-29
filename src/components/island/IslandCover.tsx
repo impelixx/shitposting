@@ -5,7 +5,7 @@
 //  4. No WebGL2 / reduced motion / weak device → static illustrated placeholder.
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { LoaderCrab } from "./LoaderCrab";
-import { rise } from "./world";
+import { mood, rise } from "./world";
 import "./island3d.css";
 
 const IslandScene = lazy(() => import("./IslandScene"));
@@ -27,6 +27,14 @@ export default function IslandCover() {
   const [running, setRunning] = useState(true);
 
   useEffect(() => { mounted.current = performance.now(); setMode(canDo3D() ? "3d" : "fallback"); }, []);
+  useEffect(() => { // night island follows the site theme
+    const root = document.documentElement;
+    const sync = (instant = false) => { mood.target = root.dataset.theme === "dark" ? 1 : 0; if (instant) mood.night = mood.target; };
+    sync(true);
+    const mo = new MutationObserver(() => sync());
+    mo.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => mo.disconnect();
+  }, []);
   useEffect(() => { if (mode === "fallback") setShot("done"); }, [mode]);
 
   useEffect(() => {

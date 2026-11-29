@@ -5,7 +5,7 @@ import { Html } from "@react-three/drei";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
-import { islandHeight, OBSTACLES } from "./world";
+import { islandHeight, mood, OBSTACLES } from "./world";
 
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
@@ -99,7 +99,7 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
       st.walk = Math.max(0, st.walk - dt * 4);
       st.yaw *= 1 - Math.min(1, dt * 1.5); // settle facing the viewer
       st.idle += dt;
-      if (st.idle > 3 + Math.random() * 3) {
+      if (mood.night < 0.6 && st.idle > 3 + Math.random() * 3) {
         st.idle = 0;
         const r = Math.random();
         if (r < 0.2) st.wave = 1.6; else if (r < 0.4) st.snap = 0.8; else st.target.copy(pick());
@@ -147,7 +147,7 @@ export function Crab({ targetRef }: { targetRef: RefObject<THREE.Vector3 | null>
       a.rotation.z = side * (w * (1.1 + Math.sin(t * 12) * 0.3)) + Math.sin(st.phase + side) * 0.08 * st.walk;
       a.rotation.x = -w * 0.4 + (st.h > 0 ? -0.5 : 0);
     });
-    const blink = st.blink < 0 ? 0.12 : 1;
+    const blink = st.blink < 0 || mood.night > 0.6 ? 0.12 : 1; // eyes closed while sleeping at night
     eyes.current.forEach((e) => { if (e) e.scale.y = THREE.MathUtils.lerp(e.scale.y, blink, Math.min(1, dt * 30)); });
     look.copy(camera.position).add(new V3(pointer.x * 3, pointer.y * 2, 0));
     pupils.current.forEach((p) => { if (p) p.lookAt(look); });

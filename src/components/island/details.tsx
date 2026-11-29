@@ -1,8 +1,9 @@
 // Beach details that make the island feel lived-in: smooth rocks, shells, starfish,
 // driftwood, a wooden sign and a striped hammock between two palms.
-import { useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { fbm, islandHeight, PALMS, PROPS } from "./world";
+import { fbm, islandHeight, mood, PALMS, PROPS } from "./world";
 
 const V3 = THREE.Vector3;
 const ground = (x: number, z: number) => islandHeight(x, z);
@@ -145,6 +146,13 @@ function signTexture() {
 }
 function Sign() {
   const tex = useMemo(() => signTexture(), []);
+  const light = useRef<THREE.PointLight>(null);
+  const bulb = useRef<THREE.MeshStandardMaterial>(null);
+  useFrame(({ clock }) => {
+    const on = THREE.MathUtils.smoothstep(mood.night, 0.2, 0.8), f = 0.92 + Math.sin(clock.elapsedTime * 9) * 0.04 + Math.sin(clock.elapsedTime * 23) * 0.03;
+    if (light.current) light.current.intensity = on * 6 * f;
+    if (bulb.current) bulb.current.emissiveIntensity = on * 4 * f;
+  });
   const { x, z } = PROPS.sign;
   const wood = <meshStandardMaterial color="#9a6a40" roughness={0.9} />;
   return (
@@ -156,6 +164,9 @@ function Sign() {
         <meshStandardMaterial attach="material-4" map={tex} roughness={0.85} />
         <meshStandardMaterial attach="material-5" color="#9a6a40" roughness={0.9} />
       </mesh>
+      {/* lantern hanging off the post */}
+      <mesh position={[0.5, 1.18, 0.05]}><sphereGeometry args={[0.06, 16, 12]} /><meshStandardMaterial ref={bulb} color="#ffe2a8" emissive="#ffb347" emissiveIntensity={0} /></mesh>
+      <pointLight ref={light} position={[0.5, 1.2, 0.2]} color="#ffb060" distance={6} decay={1.6} intensity={0} />
     </group>
   );
 }

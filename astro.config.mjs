@@ -8,7 +8,7 @@ export default defineConfig({
   site: "https://impelix.dev",
   integrations: [mdx(), react(), sitemap()],
   markdown: {
-    shikiConfig: { theme: "github-light", wrap: true },
+    shikiConfig: { themes: { light: "github-light", dark: "github-dark" }, wrap: true },
   },
   vite: {
     ssr: { noExternal: ["three", "@react-three/fiber", "@react-three/drei", "@react-three/postprocessing", "postprocessing"] },

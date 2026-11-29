@@ -12,8 +12,16 @@ const links = [
   <div class="nav-pill">
     <a href="/" class="nav-logo"><span>🏝️</span>impelix</a>
     {links.map((l) => <a class="tab" href={l.href} aria-current={l.key === current ? "page" : undefined}>{l.label}</a>)}
+    <button class="theme-toggle" type="button" aria-label="Переключить ночь на острове" title="Ночь / день"><span class="sun">☀️</span><span class="moon">🌙</span></button>
   </div>
 </header>
 <nav class="nav-bottom" aria-label="Навигация">
   {links.map((l) => <a href={l.href} aria-current={l.key === current ? "page" : undefined}><span>{l.icon}</span>{l.label}</a>)}
 </nav>
+<script>
+  document.querySelectorAll(".theme-toggle").forEach((b) => b.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("theme", next);
+  }));
+</script>

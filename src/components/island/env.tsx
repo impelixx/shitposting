@@ -3,23 +3,32 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { DAY, GLSL_NOISE, grassMask, islandHeight, noise2, SUN_DIR } from "./world";
+import { DAY, GLSL_NOISE, grassMask, islandHeight, MOON_DIR, mood, NIGHT, noise2, SUN_DIR } from "./world";
+
+const mixC = (a: THREE.Color, b: THREE.Color, t: number, out: THREE.Color) => out.copy(a).lerp(b, t);
 
 /* ── Sky ─────────────────────────────────────────── */
 export function Sky() {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uH: { value: DAY.horizon }, uM: { value: DAY.mid }, uZ: { value: DAY.zenith }, uSun: { value: SUN_DIR }, uSunCol: { value: DAY.sun } },
+    uniforms: { uH: { value: DAY.horizon.clone() }, uM: { value: DAY.mid.clone() }, uZ: { value: DAY.zenith.clone() }, uSun: { value: SUN_DIR }, uSunCol: { value: DAY.sun }, uMoon: { value: MOON_DIR }, uNight: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position = p.xyww; }`,
-    fragmentShader: `uniform vec3 uH, uM, uZ, uSun, uSunCol; varying vec3 vDir;
+    fragmentShader: `uniform vec3 uH, uM, uZ, uSun, uSunCol, uMoon; uniform float uNight; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir); float y = d.y;
         vec3 c = mix(uH, uM, smoothstep(-.02, .22, y)); c = mix(c, uZ, smoothstep(.18, .85, y));
         float s = max(dot(d, uSun), 0.);
-        c += uSunCol * (pow(s, 8.) * .18 + pow(s, 64.) * .4);
+        c += uSunCol * (pow(s, 8.) * .18 + pow(s, 64.) * .4) * (1. - uNight);
+        float m = max(dot(d, uMoon), 0.);
+        c += vec3(1., .97, .9) * (smoothstep(.9994, .9997, m) * 3.5 + pow(m, 120.) * .35 + pow(m, 12.) * .06) * uNight;
         gl_FragColor = vec4(c, 1.);
       }`,
   }), []);
+  useFrame(() => {
+    const n = mood.night, u = mat.uniforms;
+    mixC(DAY.horizon, NIGHT.horizon, n, u.uH.value); mixC(DAY.mid, NIGHT.mid, n, u.uM.value); mixC(DAY.zenith, NIGHT.zenith, n, u.uZ.value);
+    u.uNight.value = n;
+  });
   return <mesh material={mat} frustumCulled={false} renderOrder={-10}><sphereGeometry args={[100, 48, 24]} /></mesh>;
 }
 
@@ -39,7 +48,10 @@ export function Clouds() {
   const tex = useMemo(() => cloudTexture(), []);
   const defs = useMemo(() => Array.from({ length: 12 }, (_, i) => ({ a: -1.5 + i * 0.27 + Math.random() * 0.12, d: 60 + Math.random() * 20, y: 7 + Math.random() * 14, s: 14 + Math.random() * 16 })), []);
   const refs = useMemo(() => [] as THREE.Mesh[], []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.95 }), [tex]);
+  const tint = useMemo(() => ({ day: new THREE.Color("#ffffff"), night: new THREE.Color("#3b4472") }), []);
   useFrame(({ clock, camera }) => {
+    mixC(tint.day, tint.night, mood.night, mat.color); mat.opacity = 0.95 - mood.night * 0.4;
     refs.forEach((m, i) => {
       const d = defs[i], a = d.a + clock.elapsedTime * 0.004;
       m.position.set(Math.sin(a) * d.d, d.y, -Math.cos(a) * d.d);
@@ -50,7 +62,7 @@ export function Clouds() {
     <>
       {defs.map((d, i) => (
         <mesh key={i} ref={(m) => { if (m) refs[i] = m; }} scale={[d.s, d.s / 2, 1]} renderOrder={-5}>
-          <planeGeometry /><meshBasicMaterial map={tex} transparent depthWrite={false} fog={false} opacity={0.95} />
+          <planeGeometry /><primitive object={mat} attach="material" />
         </mesh>
       ))}
     </>
@@ -117,7 +129,7 @@ export function Ocean() {
     uniforms: {
       uTime: { value: 0 }, uHeight: { value: heightTex },
       uDeep: { value: new THREE.Color("#1a6ea6") }, uMid: { value: new THREE.Color("#1f9fbf") }, uShallow: { value: new THREE.Color("#6fe3d6") }, uFoam: { value: new THREE.Color("#ffffff") },
-      uHorizon: { value: DAY.haze }, uZenith: { value: DAY.mid }, uLightDir: { value: SUN_DIR }, uLightCol: { value: DAY.sun },
+      uHorizon: { value: DAY.haze.clone() }, uZenith: { value: DAY.mid.clone() }, uLightDir: { value: SUN_DIR.clone() }, uLightCol: { value: DAY.sun.clone() }, uNight: { value: 0 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime; varying vec3 vW; varying vec3 vN; varying float vCrest;
@@ -140,7 +152,7 @@ export function Ocean() {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform sampler2D uHeight;
+      uniform float uTime, uNight; uniform sampler2D uHeight;
       uniform vec3 uDeep, uMid, uShallow, uFoam, uHorizon, uZenith, uLightDir, uLightCol;
       varying vec3 vW; varying vec3 vN; varying float vCrest;
       ${GLSL_NOISE}
@@ -158,39 +170,75 @@ export function Ocean() {
         water = mix(water, uShallow, shallow * .9);
         water += uShallow * smoothstep(0., .25, vCrest) * .25;
         float ca = vnoise(p * 5. + vec2(uTime * .4, -uTime * .3)) * vnoise(p * 5.7 - vec2(uTime * .35, uTime * .25));
-        water += vec3(1.) * smoothstep(.35, .6, ca) * shallow * .22;
+        water += vec3(1.) * smoothstep(.35, .6, ca) * shallow * .22 * (1. - uNight);
+        water *= mix(1., .3, uNight);
         vec3 R = reflect(-V, n); R.y = abs(R.y);
         vec3 sky = mix(uHorizon, uZenith, pow(R.y, .5));
         float fres = .02 + .98 * pow(1. - max(dot(n, V), 0.), 5.);
         vec3 c = mix(water, sky, fres * .55);
         vec3 H = normalize(uLightDir + V);
-        c += uLightCol * pow(max(dot(n, H), 0.), 500.) * 2.2;
+        c += uLightCol * pow(max(dot(n, H), 0.), 500.) * mix(2.2, .7, uNight);
         float fn = vnoise(p * 3.2 + uTime * .3) * .6 + vnoise(p * 9. - uTime * .5) * .4;
         float band = sin(uTime * 1.2 - depth * 9.) * .5 + .5;
         float shore = smoothstep(.3, 0., depth + (fn - .5) * .26 - band * .12);
         shore += smoothstep(.06, 0., abs(depth - .45 - band * .25) - fn * .05) * .3 * step(depth, 1.);
         float foam = clamp(shore, 0., 1.) * smoothstep(.25, .6, fn + .2);
-        c = mix(c, uFoam, foam * .9);
+        c = mix(c, uFoam * mix(1., .45, uNight), foam * .9);
         c = mix(c, uHorizon, smoothstep(55., 150., dist));
         gl_FragColor = vec4(c, max(mix(.55, 1., smoothstep(0., 1.4, depth)), foam));
       }`,
   }), [heightTex]);
-  useFrame(({ clock }) => { mat.uniforms.uTime.value = clock.elapsedTime; });
+  useFrame(({ clock }) => {
+    const u = mat.uniforms, n = mood.night;
+    u.uTime.value = clock.elapsedTime; u.uNight.value = n;
+    mixC(DAY.haze, NIGHT.haze, n, u.uHorizon.value); mixC(DAY.mid, NIGHT.mid, n, u.uZenith.value);
+    u.uLightDir.value.copy(SUN_DIR).lerp(MOON_DIR, n).normalize(); mixC(DAY.sun, NIGHT.moon, n, u.uLightCol.value);
+  });
   const geo = useMemo(() => { const g = new THREE.PlaneGeometry(240, 240, 400, 400); g.rotateX(-Math.PI / 2); return g; }, []);
   return <mesh geometry={geo} material={mat} />;
 }
 
-/* ── Lights: warm key sun with soft VSM shadows + sky fill ── */
+/* ── Lights: warm key sun (cool moon at night) with soft VSM shadows + sky fill ── */
 export function Lights() {
   const { scene } = useThree();
-  useEffect(() => { scene.fog = new THREE.Fog(DAY.haze, 60, 170); scene.environmentIntensity = 0.7; }, [scene]);
-  const pos = useMemo(() => SUN_DIR.clone().multiplyScalar(25), []);
-  return (
-    <>
-      <hemisphereLight args={["#cfe9ff", "#e9d3a6", 1.0]} />
-      <directionalLight position={pos} color="#fff1da" intensity={2.6} castShadow
-        shadow-mapSize={[2048, 2048]} shadow-radius={10} shadow-blurSamples={16} shadow-bias={-0.0004}
-        shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6} shadow-camera-near={1} shadow-camera-far={60} />
-    </>
-  );
+  const dir = useMemo(() => new THREE.DirectionalLight(), []);
+  const hemi = useMemo(() => new THREE.HemisphereLight(), []);
+  const k = useMemo(() => ({ v: new THREE.Vector3(), sunC: new THREE.Color("#fff1da"), moonC: new THREE.Color("#9fb2ff"),
+    sky: new THREE.Color("#cfe9ff"), skyN: new THREE.Color("#3a4a8a"), gr: new THREE.Color("#e9d3a6"), grN: new THREE.Color("#1b2140") }), []);
+  useEffect(() => {
+    scene.fog = new THREE.Fog(DAY.haze.clone(), 60, 170);
+    dir.castShadow = true; dir.shadow.mapSize.set(2048, 2048); dir.shadow.radius = 10; dir.shadow.blurSamples = 16; dir.shadow.bias = -0.0004;
+    Object.assign(dir.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 60 }); dir.shadow.camera.updateProjectionMatrix();
+  }, [scene, dir]);
+  useFrame(() => {
+    mood.night += (mood.target - mood.night) * 0.04;
+    const n = mood.night;
+    dir.position.copy(k.v.copy(SUN_DIR).lerp(MOON_DIR, n).normalize().multiplyScalar(25));
+    mixC(k.sunC, k.moonC, n, dir.color); dir.intensity = 2.6 - 2.05 * n;
+    mixC(k.sky, k.skyN, n, hemi.color); mixC(k.gr, k.grN, n, hemi.groundColor); hemi.intensity = 1 - 0.55 * n;
+    scene.environmentIntensity = 0.7 - 0.55 * n;
+    if (scene.fog) mixC(DAY.haze, NIGHT.haze, n, (scene.fog as THREE.Fog).color);
+  }, -5);
+  return (<><primitive object={hemi} /><primitive object={dir} /></>);
+}
+
+/* ── Night extras: stars and a warm lantern by the sign ── */
+export function Stars() {
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uOn: { value: 0 } },
+    vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
+      void main(){ vA = .55 + .45 * sin(uTime * (1. + aSeed * 3.) + aSeed * 40.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = 1.3 + aSeed * 2.4; }`,
+    fragmentShader: `uniform float uOn; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .97, .9) * 2., smoothstep(.5, 0., d) * vA * uOn); }`,
+  }), []);
+  const geo = useMemo(() => {
+    const n = 1500, a = new Float32Array(n * 3), sd = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const u = Math.random() * Math.PI * 2, v = Math.acos(0.05 + Math.random() * 0.95);
+      a.set([Math.sin(v) * Math.cos(u) * 90, Math.cos(v) * 90, Math.sin(v) * Math.sin(u) * 90], i * 3); sd[i] = Math.random() ** 3;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(a, 3)); g.setAttribute("aSeed", new THREE.BufferAttribute(sd, 1)); return g;
+  }, []);
+  useFrame(({ clock }) => { mat.uniforms.uTime.value = clock.elapsedTime; mat.uniforms.uOn.value = THREE.MathUtils.smoothstep(mood.night, 0.3, 0.9); });
+  return <points geometry={geo} material={mat} frustumCulled={false} />;
 }
