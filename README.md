@@ -13,28 +13,26 @@ npm run preview   # посмотреть собранный сайт (поиск
 
 ## Новая статья
 
-Создай `src/content/posts/имя.mdx` — имя файла станет адресом `/posts/имя`:
-
-```mdx
----
-title: Заголовок
-description: Одно-два предложения для карточки и превью.
-date: 2026-12-01
-tags: [dev, жизнь]
-cover: sea        # sea · sand · sunset · paper · night · git · palm
-image: /images/cover.jpg   # необязательно: своя картинка вместо нарисованной обложки
-draft: false
----
+```bash
+npm run new-post "Заголовок статьи"
 ```
 
-В MDX доступна плашка `<Callout type="note|tip|warn">…</Callout>`. Картинки — в `public/images/`.
-Подробная шпаргалка — в статье `src/content/posts/how-to-write.mdx` (её можно удалить вместе с остальными статьями-примерами).
+Создаёт черновик `src/content/posts/<slug>/index.mdx`. Обложка рисуется сама (генеративная, в палитре блога) — или положи `cover.jpg` рядом и пропиши `image: ./cover.jpg`. Шпаргалка по формату — статья `how-to-write`.
 
 ## Деплой на Vercel
 
 1. Импортируй репозиторий в Vercel — Astro определяется автоматически.
 2. Build command: `npm run build`, output: `dist`.
 3. Включи **Analytics** в настройках проекта — счётчик подключится сам.
+
+## Анонсы в Telegram (необязательно)
+
+Workflow `.github/workflows/telegram-announce.yml` после пуша новой статьи в `main` ждёт деплой и публикует анонс в канал.
+
+1. Создай бота у @BotFather и добавь его админом в канал.
+2. В настройках репозитория: секрет `TELEGRAM_BOT_TOKEN` и переменная `TELEGRAM_CHANNEL` (например, `@impelix_channel`).
+
+Без них workflow просто пропускается.
 
 ## Комментарии (необязательно)
 
@@ -53,7 +51,10 @@ PUBLIC_GISCUS_CATEGORY_ID=…
 
 | Путь | Что там |
 | --- | --- |
-| `src/content/posts/` | статьи |
+| `src/content/posts/` | статьи (файлом или папкой с картинками) |
+| `src/lib/cover.ts` | генератор обложек |
+| `src/pages/og/` | превью для соцсетей |
+| `scripts/` | `new-post`, анонс в Telegram |
 | `src/components/island/` | 3D-обложка: остров, океан, краб, загрузчик |
 | `src/components/` | навбар, карточки, обложки, сайдбар |
 | `src/pages/` | главная, статья, теги, поиск, о блоге, RSS, `llms.txt` |

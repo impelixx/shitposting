@@ -1,0 +1,25 @@
+# Announces new articles in the Telegram channel after they are pushed to main.
+# Setup once: create a bot with @BotFather, add it to the channel as an admin, then in the repo settings add
+#   secrets.TELEGRAM_BOT_TOKEN  — the bot token
+#   vars.TELEGRAM_CHANNEL       — e.g. @impelix_channel
+# Without them the job simply skips.
+name: Announce new posts in Telegram
+on:
+  push:
+    branches: [main]
+    paths: ["src/content/posts/**"]
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Wait for the Vercel deploy so the link preview has the new OG image
+        run: sleep 150
+      - name: Announce added posts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
+        run: node scripts/announce.mjs $(git diff --name-only --diff-filter=A HEAD^ HEAD -- src/content/posts)
