@@ -5,6 +5,7 @@
 //  4. No WebGL2 / reduced motion / weak device → static illustrated placeholder.
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { LoaderCrab } from "./LoaderCrab";
+import { startSurf, stopSurf } from "./surf";
 import { mood, rise } from "./world";
 import "./island3d.css";
 
@@ -25,6 +26,7 @@ export default function IslandCover() {
   const [mode, setMode] = useState<"pending" | "3d" | "fallback">("pending");
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(true);
+  const [sound, setSound] = useState(false);
 
   useEffect(() => { mounted.current = performance.now(); setMode(canDo3D() ? "3d" : "fallback"); }, []);
   useEffect(() => { // night island follows the site theme
@@ -36,6 +38,7 @@ export default function IslandCover() {
     return () => mo.disconnect();
   }, []);
   useEffect(() => { if (mode === "fallback") setShot("done"); }, [mode]);
+  useEffect(() => () => stopSurf(), []);
 
   useEffect(() => {
     let raf = 0;
@@ -80,6 +83,13 @@ export default function IslandCover() {
           <p>То, что не поместилось в канал знатока, но написать надо</p>
           <a className="i3d-hint" href="#feed">листай ↓ · кликни краба · кликни по песку</a>
         </div>
+
+        {mode === "3d" && (
+          <button className="i3d-sound" type="button" aria-pressed={sound} title={sound ? "Выключить прибой" : "Включить звук прибоя"}
+            onClick={() => { if (sound) stopSurf(); else startSurf(); setSound(!sound); }}>
+            {sound ? "🔊 прибой" : "🔈 звук"}
+          </button>
+        )}
 
         <div className="i3d-bars" aria-hidden><i /><i /></div>
 

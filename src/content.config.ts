@@ -12,7 +12,7 @@ const posts = defineCollection({
     date: z.coerce.date(),
     updated: z.coerce.date().optional(),
     tags: z.array(z.string()).default([]),
-    cover: z.enum(["auto", "horizon", "layers", "halftone", "contours"]).default("auto"),
+    cover: z.enum(["auto", "horizon", "layers", "halftone", "contours", "engraving", "starmap"]).default("auto"),
     image: image().optional(),
     imageAlt: z.string().optional(),
     draft: z.boolean().default(false),

@@ -17,7 +17,7 @@ title: ${JSON.stringify(title)}
 description: ""
 date: ${today}
 tags: []
-cover: auto       # auto · horizon · layers · halftone · contours
+cover: auto       # auto · horizon · layers · halftone · contours · engraving · starmap
 # image: ./cover.jpg   # своя картинка: положи файл рядом
 draft: true       # убери, когда статья готова
 ---

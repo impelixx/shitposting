@@ -2,7 +2,7 @@
 // Deterministic: the same slug always gives the same picture. Colors come from a palette that is either
 // CSS variables (inline on the site, so covers follow the light/dark theme) or fixed hex (for OG images).
 
-export const MOTIFS = ["horizon", "layers", "halftone", "contours"] as const;
+export const MOTIFS = ["horizon", "layers", "halftone", "contours", "engraving", "starmap"] as const;
 export type Motif = (typeof MOTIFS)[number];
 export type Palette = { paper: string; ink: string; a: string; b: string; c: string; d: string; e: string };
 
@@ -92,7 +92,38 @@ function contours(r: () => number, p: Palette) {
   return s;
 }
 
-const DRAW: Record<Motif, (r: () => number, p: Palette) => string> = { horizon, layers, halftone, contours };
+/** Woodcut-style sea: dense parallel wave lines, thicker in the troughs, with one big swell. */
+function engraving(r: () => number, p: Palette) {
+  let s = `<rect width="${W}" height="${H}" fill="${p.paper}"/>`;
+  const sx = W * (0.25 + r() * 0.5), sw = W * (0.35 + r() * 0.2), amp = M * (0.18 + r() * 0.1), ph = r() * 6;
+  for (let y = H * 0.12, k = 0; y < H + 20; y += 9, k++) {
+    let d = "";
+    for (let x = -10; x <= W + 10; x += 10) {
+      const swell = Math.exp(-(((x - sx) / sw) ** 2)) * amp * Math.max(0, 1 - Math.abs(y - H * 0.55) / (H * 0.6));
+      d += `${x === -10 ? "M" : "L"}${x} ${f(y - swell + Math.sin(x / 34 + k * 0.6 + ph) * 3.5)}`;
+    }
+    s += `<path d="${d}" fill="none" stroke="${k % 7 === 3 ? p.a : p.ink}" stroke-width="${f(0.8 + (k % 3) * 0.55)}" opacity="${k % 7 === 3 ? 0.9 : 0.75}"/>`;
+  }
+  s += `<circle cx="${f(W * (0.12 + r() * 0.76))}" cy="${f(H * 0.13)}" r="${f(M * 0.07)}" fill="${p.a}"/>`;
+  return s;
+}
+
+/** Star chart: ink-dark sky, star field, a couple of constellations and a crescent moon. */
+function starmap(r: () => number, p: Palette) {
+  let s = `<rect width="${W}" height="${H}" fill="${p.ink}"/>`;
+  for (let i = 0; i < 160; i++) s += `<circle cx="${f(r() * W)}" cy="${f(r() * H)}" r="${f(0.6 + r() ** 3 * 2.4)}" fill="${p.paper}" opacity="${f(0.4 + r() * 0.6)}"/>`;
+  for (let c = 0; c < 2; c++) {
+    const cx = W * (0.2 + c * 0.45 + r() * 0.15), cy = H * (0.3 + r() * 0.4), pts: [number, number][] = [];
+    for (let i = 0; i < 5 + Math.floor(r() * 3); i++) pts.push([cx + (r() - 0.5) * M * 0.6, cy + (r() - 0.5) * M * 0.45]);
+    s += `<path d="${pts.map((q, i) => `${i ? "L" : "M"}${f(q[0])} ${f(q[1])}`).join("")}" fill="none" stroke="${p.b}" stroke-width="1.4" opacity=".7"/>`;
+    pts.forEach((q) => { s += `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="3.6" fill="${p.b}"/>`; });
+  }
+  const mx = W * (0.7 + r() * 0.2), my = H * 0.22, mr = M * 0.08;
+  s += `<circle cx="${f(mx)}" cy="${f(my)}" r="${f(mr)}" fill="${p.paper}"/><circle cx="${f(mx + mr * 0.45)}" cy="${f(my - mr * 0.15)}" r="${f(mr)}" fill="${p.ink}"/>`;
+  return s;
+}
+
+const DRAW: Record<Motif, (r: () => number, p: Palette) => string> = { horizon, layers, halftone, contours, engraving, starmap };
 
 /** Returns a self-contained SVG string (default 800×450 viewBox, scales to any box via `slice`). */
 export function coverSvg(seed: string, motif: Motif | "auto" = "auto", palette: Palette = CSS_PALETTE, grainId = "g", size: [number, number] = [800, 450]) {
