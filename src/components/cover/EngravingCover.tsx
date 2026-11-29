@@ -87,9 +87,10 @@ export default function EngravingCover() {
       const f = moon ? ((hr - SUNSET + 24) % 24) / (24 - SUNSET + SUNRISE) : (hr - SUNRISE) / (SUNSET - SUNRISE);
       const sr = M * 0.085, peak = W > H ? H * 0.3 : H * 0.36;
       const sx = W * (0.46 + f * 0.5 + px * 0.01), sy = hz - sr * 0.55 - Math.sin(Math.PI * f) * (hz - sr * 0.55 - peak) + rise * (hz - peak + sr * 1.6) * 0.6;
-      if (reveal > 0.3) {
-        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hz); ctx.clip();
-        ctx.fillStyle = moon ? ink : a; ctx.globalAlpha = ease((reveal - 0.3) / 0.7);
+      const sunIn = Math.min(1, Math.max(0, (revealX - (sx - sr)) / (sr * 3))); // appears only once the pen reaches it
+      if (sunIn > 0) {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, revealX, hz); ctx.clip();
+        ctx.fillStyle = moon ? ink : a; ctx.globalAlpha = ease(sunIn);
         ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7);
         if (moon) { ctx.clip(); ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.arc(sx + sr * 0.42, sy - sr * 0.12, sr, 0, 7, true); } // crescent: disc minus offset disc, sky untouched
         ctx.fill(moon ? "evenodd" : "nonzero");
@@ -220,11 +221,11 @@ export default function EngravingCover() {
         y += 4 + depth * depth * 22;
       }
       ctx.globalAlpha = 1;
-      if (reveal > 0.6) { // sun/moon path on the water
+      if (sunIn > 0) { // sun/moon path on the water, drawn in with the disc
         ctx.fillStyle = moon ? ink : b;
         for (let r = 0; r < 9; r++) {
           const ry = hz + 10 + r * r * 4.5, rw = sr * (1.4 - r * 0.1) * (0.6 + 0.4 * Math.abs(Math.sin(time * 1.3 + r * 1.7)));
-          ctx.globalAlpha = (moon ? 0.5 : 0.85) * (1 - r / 10) * ease((reveal - 0.6) / 0.4) * (1 - rise * 0.7);
+          ctx.globalAlpha = (moon ? 0.5 : 0.85) * (1 - r / 10) * ease(sunIn) * (1 - rise * 0.7);
           ctx.fillRect(sx - rw / 2 + Math.sin(time + r) * 4, ry, rw, 2 + r * 0.4);
         }
         ctx.globalAlpha = 1;
