@@ -3,7 +3,8 @@
 //  • a small line-drawn island with a palm on the horizon, a little crab pacing on it, gulls drifting.
 //  • intro: lines are "drawn in" left to right like a pen; scroll: the sun sets while the feed slides up.
 //  • night theme: dark paper, light ink, crescent moon and stars. Reduced motion → one still frame.
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { startSurf, stopSurf, surfWind } from "./surf";
 import "./engraving.css";
 
 type Pal = { paper: string; ink: string; a: string; b: string; night: boolean };
@@ -19,6 +20,7 @@ const setShot = (s: "flying" | "done") => { document.documentElement.dataset.sho
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
 export default function EngravingCover() {
+  const [sound, setSound] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -29,6 +31,10 @@ export default function EngravingCover() {
     const t0 = performance.now();
     const stars = Array.from({ length: 140 }, () => [Math.random(), Math.random() * 0.5, Math.random()]);
     const crab = { x: 0, dir: 1, pause: 0, phase: 0 };
+    // wind: calm breeze with occasional gusts that swell in and die away (frame-rate independent)
+    const wind = { gust: 0, until: 0, next: 4 };
+    let last = performance.now();
+    const debug = new URLSearchParams(location.search).has("debug");
 
     const resize = () => {
       dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
@@ -46,6 +52,15 @@ export default function EngravingCover() {
 
     const draw = (now: number) => {
       const time = reduced ? 3 : (now - t0) / 1000, reveal = reduced ? 1 : ease(time / INTRO);
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+      if (!reduced) {
+        if (time > wind.next) { wind.until = time + 2 + Math.random() * 2.5; wind.next = wind.until + 5 + Math.random() * 8; }
+        const target = time < wind.until ? 1 : 0;
+        wind.gust += (target - wind.gust) * Math.min(1, dt * (target ? 0.8 : 0.45));
+      }
+      const g = wind.gust;
+      surfWind.gust = g; surfWind.s = 0.2 + g * 0.6;
+      if (debug) (window as unknown as { __eg?: object }).__eg = { crab, gust: g, t: time };
       const { paper, ink, a, b, night } = pal;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
@@ -77,7 +92,7 @@ export default function EngravingCover() {
       }
 
       // island on the horizon (line drawing) with a palm and the crab
-      const ix = W * (0.27 + px * 0.02), iw = M * 0.34, ih = M * 0.05;
+      const ix = W * ((W > H ? 0.2 : 0.27) + px * 0.02), iw = M * 0.34, ih = M * 0.05; // wide screens: island further left, clear of the title
       if (ix - iw / 2 < revealX) {
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, revealX, H); ctx.clip();
         ctx.fillStyle = paper; ctx.strokeStyle = ink; ctx.lineWidth = 1.4;
@@ -86,13 +101,13 @@ export default function EngravingCover() {
         for (let k = 1; k < 6; k++) { const yy = hz - ih * 0.15 * k; ctx.beginPath(); ctx.moveTo(ix - iw * (0.42 - k * 0.05), yy + 3); ctx.lineTo(ix + iw * (0.4 - k * 0.05), yy + 3); ctx.stroke(); }
         ctx.globalAlpha = 1;
         // palm: curved trunk with ring ticks and swaying fronds
-        const bx = ix - iw * 0.08, by = hz - ih * 0.85, th = M * 0.2, lean = M * 0.05, sway = Math.sin(time * 0.8) * M * 0.006;
+        const bx = ix - iw * 0.08, by = hz - ih * 0.85, th = M * 0.2, lean = M * 0.05, sway = (Math.sin(time * 0.8) * 0.005 + g * 0.014 + Math.sin(time * 2.1) * g * 0.003) * M; // crown leans downwind in gusts
         const tx = bx + lean + sway, ty = by - th;
         ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + lean * 0.1, by - th * 0.6, tx, ty); ctx.stroke();
         ctx.lineWidth = 1;
         for (let k = 1; k < 12; k++) { const u = k / 12, qx = (1 - u) * (1 - u) * bx + 2 * (1 - u) * u * (bx + lean * 0.1) + u * u * tx, qy = (1 - u) * (1 - u) * by + 2 * (1 - u) * u * (by - th * 0.6) + u * u * ty; ctx.beginPath(); ctx.moveTo(qx - 3, qy); ctx.lineTo(qx + 3, qy + 1); ctx.stroke(); }
         for (let f = 0; f < 9; f++) {
-          const ang = -Math.PI + (f / 8) * Math.PI + Math.sin(time * 1.1 + f) * 0.04, len = M * (0.085 + (f % 3) * 0.012);
+          const ang = -Math.PI + (f / 8) * Math.PI + Math.sin(time * (1.1 + g * 1.5) + f) * (0.035 + g * 0.05) + g * 0.18 * Math.cos(-Math.PI + (f / 8) * Math.PI - 0.6), len = M * (0.085 + (f % 3) * 0.012);
           const ex = tx + Math.cos(ang) * len, ey = ty + Math.sin(ang) * len * 0.55 + len * 0.45;
           const cx = tx + Math.cos(ang) * len * 0.5, cy = ty + Math.sin(ang) * len * 0.5 - len * 0.12;
           ctx.strokeStyle = f % 4 === 1 ? a : ink; ctx.lineWidth = 1.6;
@@ -106,9 +121,15 @@ export default function EngravingCover() {
         }
         ctx.strokeStyle = ink;
         // crab: paces left and right along the island, pauses now and then
-        const range = iw * 0.28, dt = 1 / 60;
-        if (!reduced) {
-          if (crab.pause > 0) crab.pause -= dt; else { crab.x += crab.dir * dt * 0.09; crab.phase += dt * 14; if (Math.abs(crab.x) > 1) { crab.dir *= -1; crab.pause = 1 + Math.random() * 2; } else if (Math.random() < 0.003) crab.pause = 0.6 + Math.random(); }
+        const range = iw * 0.28;
+        if (!reduced) { // real time step: same speed at 60 and 120 Hz; legs advance with distance walked, not with frames
+          if (crab.pause > 0) crab.pause -= dt;
+          else {
+            const step = crab.dir * dt * 0.12;
+            crab.x += step; crab.phase += Math.abs(step) * 95;
+            if (Math.abs(crab.x) >= 1) { crab.x = Math.sign(crab.x); crab.dir *= -1; crab.pause = 1 + Math.random() * 2; }
+            else if (Math.random() < dt * 0.25) crab.pause = 0.6 + Math.random() * 1.2; // ~one stop every 4 s
+          }
         }
         const cxp = ix + iw * 0.12 + crab.x * range, cyp = hz - ih * 0.55 - 4, cs = M * 0.012, walking = crab.pause <= 0;
         ctx.lineWidth = 1.2; ctx.strokeStyle = ink;
@@ -123,8 +144,8 @@ export default function EngravingCover() {
 
       // gulls
       ctx.strokeStyle = ink; ctx.lineWidth = 1.1;
-      for (let g = 0; g < 3; g++) {
-        const gx = ((time * (12 + g * 5) + g * 300) % (W + 200)) - 100, gy = H * (0.16 + g * 0.07) + Math.sin(time + g) * 6, flap = Math.sin(time * 5 + g) * 3, gs = 7 + g * 2;
+      for (let gi = 0; gi < 3; gi++) {
+        const gx = ((time * (12 + gi * 5) + gi * 300) % (W + 200)) - 100, gy = H * (0.16 + gi * 0.07) + Math.sin(time + gi) * (6 + g * 6), flap = Math.sin(time * 5 + gi) * 3, gs = 7 + gi * 2;
         if (gx > revealX) continue;
         ctx.beginPath(); ctx.moveTo(gx - gs, gy - flap); ctx.quadraticCurveTo(gx - gs * 0.4, gy - gs * 0.5, gx, gy); ctx.quadraticCurveTo(gx + gs * 0.4, gy - gs * 0.5, gx + gs, gy - flap); ctx.stroke();
       }
@@ -132,7 +153,7 @@ export default function EngravingCover() {
       // sea: engraved wave lines with perspective; sun path shimmers on the water
       const swellX = W * (0.5 + 0.35 * Math.sin(time * 0.07)), sw = W * 0.4;
       for (let k = 0, y = hz + 3; y < H + 30; k++) {
-        const depth = (y - hz) / (H - hz), amp = 1.5 + depth * 9, freq = 0.012 + (1 - depth) * 0.02, spd = 0.5 + depth * 0.6;
+        const depth = (y - hz) / (H - hz), amp = (1.5 + depth * 9) * (1 + g * 0.25), freq = 0.012 + (1 - depth) * 0.02, spd = 0.5 + depth * 0.6;
         const rust = k % 7 === 3;
         ctx.strokeStyle = rust ? a : ink; ctx.globalAlpha = rust ? 0.85 : 0.55 + depth * 0.35; ctx.lineWidth = 0.6 + depth * 1.9;
         ctx.beginPath();
@@ -167,7 +188,7 @@ export default function EngravingCover() {
     addEventListener("resize", resize); addEventListener("scroll", onScroll, { passive: true }); addEventListener("pointermove", onMove, { passive: true });
     if (reduced) { draw(performance.now()); setShot("done"); }
     else { setShot("flying"); raf = requestAnimationFrame(loop); setTimeout(() => setShot("done"), INTRO * 1000 - 300); }
-    return () => { cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
+    return () => { stopSurf(); cancelAnimationFrame(raf); mo.disconnect(); io.disconnect(); removeEventListener("resize", resize); removeEventListener("scroll", onScroll); removeEventListener("pointermove", onMove); };
   }, []);
 
   return (
@@ -179,6 +200,10 @@ export default function EngravingCover() {
           <p>То, что не поместилось в канал знатока, но написать надо</p>
           <a className="eg-hint" href="#feed">листай ↓</a>
         </div>
+        <button className="eg-sound" type="button" aria-pressed={sound} title={sound ? "Выключить прибой" : "Включить звук прибоя"}
+          onClick={() => { if (sound) stopSurf(); else startSurf(); setSound(!sound); }}>
+          {sound ? "🔊 прибой" : "🔈 звук"}
+        </button>
       </div>
     </div>
   );
