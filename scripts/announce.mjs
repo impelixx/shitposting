@@ -2,7 +2,7 @@
 // Used by .github/workflows/telegram-announce.yml. Needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL (e.g. @mychannel).
 import fs from "node:fs";
 
-const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHANNEL: chat, SITE_URL = "https://impelix.dev" } = process.env;
+const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHANNEL: chat, SITE_URL = "https://impelix.space" } = process.env;
 const files = process.argv.slice(2).filter((f) => /\.(md|mdx)$/.test(f) && fs.existsSync(f));
 if (!token || !chat) { console.log("No TELEGRAM_BOT_TOKEN / TELEGRAM_CHANNEL — skipping."); process.exit(0); }
 

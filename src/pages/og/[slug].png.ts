@@ -38,7 +38,7 @@ export async function GET({ props }: APIContext) {
       ]),
       h("div", { alignItems: "center", justifyContent: "space-between" }, [
         h("div", { gap: 10 }, tags.slice(0, 3).map((t) => h("div", { fontFamily: "Mono, MonoCyr", fontSize: 20, color: "#b5532d", background: "#fbe3cf", borderRadius: 30, padding: "6px 16px" }, `#${t}`))),
-        h("div", { fontFamily: "Mono, MonoCyr", fontSize: 24, color: "#2a2520" }, "impelix.dev"),
+        h("div", { fontFamily: "Mono, MonoCyr", fontSize: 24, color: "#2a2520" }, "impelix.space"),
       ]),
     ]),
     h("div", { width: 440, height: 630 }),

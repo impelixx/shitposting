@@ -25,7 +25,7 @@ npm run new-post "Заголовок статьи"
 
 1. vercel.com → **Add New → Project** → импортируй `impelixx/shitposting`. Ничего не меняй, нажми **Deploy**.
 2. **Settings → Git → Production Branch** — `main`. Пока ветка `astro-migration` не влита, каждый её пуш даёт превью-ссылку, прод не трогается.
-3. **Settings → Domains** → добавь `impelix.dev` и пропиши у регистратора записи, которые покажет Vercel.
+3. **Settings → Domains** → добавь `impelix.space` и пропиши у регистратора записи, которые покажет Vercel.
 4. **Analytics** → Enable — счётчик подключится сам (скрипт вставляется только на Vercel).
 5. Для комментариев добавь `PUBLIC_GISCUS_*` в **Settings → Environment Variables** (см. ниже) и сделай Redeploy.
 

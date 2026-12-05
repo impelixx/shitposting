@@ -6,7 +6,7 @@ import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 
 export default defineConfig({
-  site: "https://impelix.dev",
+  site: "https://impelix.space",
   integrations: [
     // code blocks: file names, copy button, marked lines; follows the site theme (data-theme on <html>)
     expressiveCode({

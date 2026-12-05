@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://impelix.dev/sitemap-index.xml
+Sitemap: https://impelix.space/sitemap-index.xml
