@@ -8,10 +8,11 @@
   --bg-dark: oklch(0.18 0.012 60);
   --fg: oklch(0.22 0.012 60);
   --fg-mute: oklch(0.45 0.015 60);
-  --fg-faint: oklch(0.62 0.012 65);
+  --fg-faint: oklch(0.53 0.012 65);
   --fg-dark: oklch(0.94 0.008 80);
   --fg-dark-mute: oklch(0.72 0.012 70);
   --accent: oklch(0.7 0.18 50);
+  --date-bg: oklch(0.56 0.17 42); /* white text on it: 5:1 */
   --accent-bg: oklch(0.93 0.06 65);
   --amber-bg: oklch(0.94 0.07 85);
   --rust: oklch(0.55 0.16 40);
@@ -32,7 +33,7 @@
   --border-strong: oklch(0.42 0.03 265);
   --fg: oklch(0.93 0.012 80);
   --fg-mute: oklch(0.76 0.015 80);
-  --fg-faint: oklch(0.6 0.02 265);
+  --fg-faint: oklch(0.64 0.02 265);
   --accent-bg: oklch(0.33 0.07 50);
   --amber-bg: oklch(0.34 0.06 80);
   --rust: oklch(0.8 0.13 55);
@@ -109,9 +110,9 @@ a:hover > .cover { transform: translateY(-3px); box-shadow: 0 14px 30px oklch(0.
   background: color-mix(in oklch, var(--bg) 80%, transparent); color: var(--fg-mute); padding: 3px 7px; border-radius: 4px; }
 
 /* date badge + tags */
-.date { flex-shrink: 0; width: 48px; height: 48px; border-radius: 7px; background: var(--accent); color: white; display: grid; place-content: center; text-align: center; font: 700 20px/1 var(--font-sans); }
+.date { flex-shrink: 0; width: 48px; height: 48px; border-radius: 7px; background: var(--date-bg); color: white; display: grid; place-content: center; text-align: center; font: 700 20px/1 var(--font-sans); }
 .date--lg { width: 64px; height: 64px; font-size: 26px; }
-.date span { display: block; font: 400 9px var(--font-sans); opacity: .85; margin-top: 2px; }
+.date span { display: block; font: 500 9px var(--font-sans); margin-top: 2px; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tags a { padding: 2px 9px; border-radius: 999px; background: var(--accent-bg); color: var(--rust); font-size: 11px; font-weight: 500; transition: filter .15s; }
 .tags a.amber { background: var(--amber-bg); color: oklch(0.45 0.12 60); }
