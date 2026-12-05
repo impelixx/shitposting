@@ -17,6 +17,7 @@ const [featured, ...rest] = posts;
       </div>
       <div class="fd-layout">
         <div>
+          {!featured && <p class="fd-empty">Первая статья ещё в пути — краб уже ждёт её на берегу.</p>}
           {featured && <PostCard post={featured} featured />}
           <div class="fd-grid">{rest.map((p) => <PostCard post={p} />)}</div>
         </div>

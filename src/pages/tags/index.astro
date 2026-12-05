@@ -11,6 +11,7 @@ const tags = allTags(posts).map(([t, n]) => ({ t, n, posts: posts.filter((p) => 
     <h1 class="page-title">Теги</h1>
     <p class="page-lead">{tags.length} тем · {posts.length} статей на острове</p>
     <Horizon island={0.22} sun={false} />
+    {tags.length === 0 && <p class="page-lead">Тегов пока нет — они появятся вместе с первой статьёй.</p>}
     <ol class="tag-index">
       {tags.map(({ t, n, posts }) => (
         <li>

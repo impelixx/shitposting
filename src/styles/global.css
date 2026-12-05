@@ -252,3 +252,4 @@ body > main { flex: 1 0 auto; width: 100%; }
 .nf .horizon { width: 100%; max-width: 900px; }
 .nf-links { display: flex; gap: 22px; justify-content: center; font: 500 12px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; margin-top: 18px; }
 .nf-links a { color: var(--fg-mute); } .nf-links a:first-child { color: var(--rust); } .nf-links a:hover { color: var(--fg); }
+.fd-empty { margin: 8px 0 0; padding: 40px 0; border-top: 1px solid var(--border); font: 500 20px/1.4 var(--font-serif); color: var(--fg-mute); }

@@ -17,7 +17,7 @@ npm run preview   # посмотреть собранный сайт (поиск
 npm run new-post "Заголовок статьи"
 ```
 
-Создаёт черновик `src/content/posts/<slug>/index.mdx`. Обложка рисуется сама (генеративная, в палитре блога) — или положи `cover.jpg` рядом и пропиши `image: ./cover.jpg`. Шпаргалка по формату — статья `how-to-write`.
+Создаёт черновик `src/content/posts/<slug>/index.mdx`. Обложка рисуется сама (генеративная, в палитре блога) — или положи `cover.jpg` рядом и пропиши `image: ./cover.jpg`. Шпаргалка по формату — [`docs/how-to-write.mdx`](docs/how-to-write.mdx).
 
 ## Деплой на Vercel
 
